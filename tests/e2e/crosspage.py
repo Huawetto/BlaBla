@@ -46,7 +46,7 @@ with sync_playwright() as p:
     ok("incolla ripristina Riga 10..70","Riga 10 " in txt and "Riga 45 " in txt and "Riga 70 nel mezzo del cammin" in txt)
     # --- 4. maiusc+clic
     reset(pg)
-    x0,y0=line_pos(pg,0,"Riga 5 "); pg.mouse.click(x0,y0)
+    x0,y0=line_pos(pg,0,"Riga 5 "); pg.mouse.click(x0,y0); time.sleep(.6)   # il primo clic deve "assestarsi" prima del Maiusc+clic
     x1,y1=line_pos(pg,1,"Riga 40 ","end"); pg.keyboard.down("Shift"); pg.mouse.click(x1,y1); pg.keyboard.up("Shift"); time.sleep(.3)
     ok("shift+click attiva selezione",pg.evaluate("()=>CSS.highlights.has('bb-docsel')"))
     pg.keyboard.press("Control+C"); time.sleep(.3); c=clip(pg)

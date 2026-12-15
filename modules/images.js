@@ -119,6 +119,7 @@ function doCrop(img){
 const origSelect=Media.select;
 Media.select=function(img){
   origSelect.call(this,img);
+  if(img.tagName!=='IMG') return;                                   // i bottoni hanno la loro barra (buttons.js)
   const tb=document.getElementById('bb-img-toolbar'), del=tb.querySelector('button.danger');
   const mk=(label,fn,title)=>{ const b=document.createElement('button'); b.textContent=label; if(title) b.title=title; b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); fn(); }; return b; };
   const extra=[mk('🧷 Disposizione…',()=>openProps(img),'Disposizione del testo e testo alternativo'),mk('🏷 Didascalia',()=>addCaption(img),'Aggiunge una didascalia numerata sotto l\'immagine'),mk('✂ Ritaglia',()=>openCrop(img),'Ritaglia l\'immagine')];

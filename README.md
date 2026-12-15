@@ -3,7 +3,7 @@
 Editor di documenti **offline-first**, in **HTML/CSS/JavaScript vanilla** (nessun
 framework, nessun build step). Interfaccia in **italiano e inglese** stile suite per ufficio:
 ribbon con icone vettoriali, pagine A4 multi-pagina con reflow automatico, salvataggio automatico,
-"Salva come" in **.blab** (formato nativo), **PDF con testo vero** o **DOCX**, import da DOCX/DOC/RTF/PDF/TXT,
+"Salva come" in **.blab** (formato nativo) o **PDF con testo vero**, import da DOCX/DOC/RTF/PDF/TXT,
 **OCR** di PDF scansionati con correzione assistita.
 
 ![BlaBla in azione](docs/demo.gif)
@@ -47,8 +47,9 @@ tools/
   build_exe.py/.bat        Crea il programma e lo zip portatile (vedi sotto).
   make_screenshots.py      Rigenera gli screenshot e la GIF in docs/.
 modules/                   Funzioni aggiunte sopra l'API pubblica `window.BB`: intestazioni/piè di pagina,
-                           sommario e note, esportazione DOCX, cronologia versioni, stili e modelli, lingua,
-                           immagini, revisione PDF, aggiornamenti, interfaccia inglese.
+                           sommario e note, cronologia versioni, stili e modelli, lingua, immagini,
+                           bottoni, presentazione, Impagina foto, Riordina pagine, revisione PDF,
+                           aggiornamenti, interfaccia inglese.
 docs/                      Screenshot, GIF e guida alla firma digitale.
 engine/pdfengine.js        Motore di analisi layout dei PDF (tabelle, colonne, figure, OCR).
 vendor/                    Librerie di terze parti, TUTTE locali (nessun CDN; vedi vendor/README.txt
@@ -67,14 +68,30 @@ python tests/e2e/audit3.py                 (conferme, annulla/ripeti, esportazio
 python tests/e2e/tables.py                 (righe di tabella mai oltre il bordo pagina)
 python tests/e2e/xss.py                    (file ostili)
 python tests/e2e/crosspage.py              (selezione col mouse e Ctrl+A tra più pagine)
-python tests/e2e/docx_export.py            (esportazione DOCX, riletta anche con l'import)
 python tests/e2e/notes.py                  (sommario e note a piè di pagina)
 python tests/e2e/versions.py               (cronologia versioni)
-python tests/e2e/features2.py              (intestazioni, stili, modelli, lingua)
+python tests/e2e/features2.py              (intestazioni, stili, modelli, correttore)
 python tests/e2e/images.py                 (disposizione, didascalie, ritaglio)
 python tests/e2e/pdf_review.py             (confronto PDF, parole dubbie dell'OCR, più PDF insieme)
 python tests/e2e/i18n.py                   (interfaccia inglese senza testi italiani residui)
 python tests/e2e/update.py                 (controllo aggiornamenti, con GitHub simulato)
+python tests/e2e/overlays.py               (barre e maniglie dell'immagine dentro l'area di scrittura)
+python tests/e2e/reorder.py                (Riordina pagine: sposta, unisci, duplica, elimina)
+python tests/e2e/fontlabel.py             (menu font: il font scelto resta cambiando stile)
+python tests/e2e/floating.py              (immagini libere: sposta, ruota, un solo asse, tra le pagine; margini)
+python tests/e2e/buttons.py               (componente Bottone: forme, colori, testo, pagina di destinazione)
+python tests/e2e/present.py               (presentazione: Spazio, Maiusc/Tab, Esc/Canc, clic sui bottoni)
+python tests/e2e/toggle.py                (bottoni a 2 stati: elementi, testi ripuliti, stato, transizioni)
+python tests/e2e/hf.py                    (intestazione/piè/numeri: interruttore per tutte le pagine)
+python tests/e2e/pdfimage.py                (immagine di un PDF: il testo sotto non sale)
+python tests/e2e/pagebg.py                  (sfondo pagina: colore/sfumatura, intensità, salvataggio, annulla; selezione foto vicino al testo)
+python tests/e2e/maps.py                    (Mappe Semplici: blocchi, simboli, collegamenti, pannello, salvataggio, presentazione)
+python tests/e2e/pdfgrad.py                 (PDF con sfondo sfumato: sfondo pagina, figure senza riquadro, OCR su fondo colorato)
+python tests/e2e/pdfbtn.py                  (PDF senza bottoni: opzione in «Salva come» e stato di stampa)
+python tests/e2e/roundtrip.py               (apri PDF, salva .blab, «Nuovo», riapri: documento identico)
+python tests/e2e/slides.py                  (PDF di diapositive 16:9: blocchi alle coordinate originali, sfondo, nulla fuori foglio)
+python tests/e2e/scroll.py                  (niente scorrimento a vuoto sotto l'ultima pagina, a ogni zoom)
+python tests/e2e/photos.py                 (Impagina foto: selezione, disposizioni, creazione delle pagine)
 python tests/e2e/score.py                  (spartiti: sistemi musicali come immagini, testo fuori dai sistemi)
 python tests/e2e/perf.py                   (tempi e memoria con CPU rallentata: documento di 56 pagine)
 
@@ -170,16 +187,18 @@ correttamente, ed è già pronto per la stampa (ogni pagina video corrisponde a
 un foglio stampato).
 
 ## Novità della 1.1
-- **Intestazioni, piè di pagina e numeri di pagina** (con segnaposto Pagina / Totale / Titolo / Data).
-- **Sommario automatico** dai titoli e **note a piè di pagina** (nel DOCX diventano veri sommario e note).
-- **Esportazione DOCX** modificabile (titoli, elenchi, tabelle, immagini con didascalia, intestazioni, note).
+- **Intestazioni, piè di pagina e numeri di pagina** (con segnaposto Pagina / Totale / Titolo / Data), attivabili e
+  disattivabili per tutte le pagine senza perdere i testi.
+- **Sommario automatico** dai titoli e **note a piè di pagina**.
 - **Selezione col mouse attraverso più pagine**, anche con Maiusc+clic.
 - **Stili di paragrafo personalizzati** e **modelli di documento** (lettera, relazione, CV, verbale, avviso).
 - **Immagini**: disposizione del testo (a fianco, sopra/sotto, libera), testo alternativo, didascalie numerate, ritaglio.
 - **Cronologia versioni** (automatica ogni 10 minuti e prima di operazioni rischiose) con ripristino.
-- **Lingua del documento e correttore ortografico** a scelta.
+- **Correttore ortografico** attivabile e disattivabile.
 - **PDF**: pannello con la pagina originale accanto al testo, parole dubbie dell'OCR evidenziate (F8 per scorrerle),
   apertura di più PDF insieme.
+- **Riordina pagine** (1.3): sposta le pagine o incolla il contenuto di una pagina dentro un'altra (spostandolo o copiandolo).
+- **Impagina foto** (1.3): organizza le foto in pagine (1, 2, 3, 4 per pagina o righe×colonne a scelta), con anteprima, e le salva in PDF.
 - **Spartiti** (1.2): i PDF di musica diventano immagini nitide dei sistemi musicali, con titolo e note come testo.
 - **Interfaccia in inglese** (pulsante IT/EN nella barra in alto).
 - **Controllo aggiornamenti** e avvio rapido (programma a cartella).

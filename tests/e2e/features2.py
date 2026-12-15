@@ -41,13 +41,14 @@ with sync_playwright() as p:
     # persistenza nel documento
     time.sleep(2); pg.reload(); pg.wait_for_selector(pc); time.sleep(1.5)
     ok("stili salvati con il documento",pg.evaluate("()=>[...document.querySelectorAll('#bb-cs-sel option')].some(o=>o.textContent==='Titolo capitolo')") and pg.evaluate("()=>document.querySelectorAll('.bb-page-content [data-bb-style]').length")==3)
-    # ---------------- lingua ----------------
-    pg.click('[data-tab="layout"]'); pg.select_option("#bb-lang-sel","en"); pg.uncheck("#bb-spell-chk"); time.sleep(.5)
-    ok("lang=en e spellcheck=false sulle pagine",pg.evaluate("()=>[...document.querySelectorAll('.bb-page-content')].every(c=>c.lang==='en'&&c.getAttribute('spellcheck')==='false')"))
+    # ---------------- correttore (il menu della lingua non esiste piu') ----------------
+    pg.click('[data-tab="layout"]'); pg.uncheck("#bb-spell-chk"); time.sleep(.5)
+    ok("nessun menu lingua",pg.evaluate("()=>!document.getElementById('bb-lang-sel')"))
+    ok("spellcheck=false sulle pagine",pg.evaluate("()=>[...document.querySelectorAll('.bb-page-content')].every(c=>c.getAttribute('spellcheck')==='false')"))
     time.sleep(2); pg.reload(); pg.wait_for_selector(pc); time.sleep(1.5)
-    ok("lingua ricordata dopo il ricaricamento",pg.evaluate("()=>document.querySelector('.bb-page-content').lang")=="en" and pg.evaluate("()=>document.getElementById('bb-lang-sel').value")=="en")
+    ok("correttore spento ricordato dopo il ricaricamento",pg.evaluate("()=>document.querySelector('.bb-page-content').getAttribute('spellcheck')")=="false")
     # ---------------- modelli ----------------
-    pg.click('[data-tab="layout"]'); pg.select_option("#bb-lang-sel","it")
+    pg.click('[data-tab="layout"]'); pg.check("#bb-spell-chk")
     pg.click("#bb-templates"); time.sleep(.5)
     ok("galleria con 5 modelli",pg.evaluate("()=>document.querySelectorAll('.bb-tpl').length")==5)
     pg.evaluate("()=>document.querySelector('.bb-tpl[data-id=report]').click()"); time.sleep(.8)

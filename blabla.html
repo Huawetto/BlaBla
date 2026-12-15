@@ -29,7 +29,7 @@ html[data-theme="dark"]{ color-scheme:dark; --bg:#15171c;--chrome:#1c1f26;--chro
 .bb-big-ico.bb-ico{width:20px;height:20px;vertical-align:0}
 .bb-btn .bb-ico{width:15px;height:15px;vertical-align:-2px}
 #bb-edit-ctx .bb-ico,.bb-ctx .bb-ico{width:14px;height:14px;margin-right:2px}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;overflow:hidden}
 body{font:14px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
 button{font:inherit;color:inherit}
 #bb-app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
@@ -153,6 +153,9 @@ button{font:inherit;color:inherit}
 #bb-body{flex:1;display:flex;min-height:0}
 #bb-sidebar,#bb-navigator{width:260px;flex:none;overflow:auto;border-right:1px solid var(--line)}
 #bb-navigator{border-right:none;border-left:1px solid var(--line);width:210px}
+/* finestre strette: le barre laterali si restringono, cosi' la pagina resta leggibile (poi lo zoom automatico la adatta) */
+@media (max-width:1100px){#bb-sidebar{width:216px}#bb-navigator{width:150px}}
+@media (max-width:960px){#bb-sidebar{width:196px}#bb-navigator{width:132px}}
 .bb-side-card{margin:10px;padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--chrome-2)}
 .bb-side-title{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2)}
 .bb-field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -167,7 +170,9 @@ button{font:inherit;color:inherit}
 
 /* EDITOR */
 #bb-editor-area{flex:1;overflow:auto;position:relative;background:var(--bg);padding:24px}
-#bb-pages-scaler{transform-origin:top center;display:flex;flex-direction:column;align-items:center;gap:24px}
+/* Lo zoom è una transform: non cambia lo spazio occupato. Lo si compensa (vedi Zoom._layout) con i margini del contenitore:
+   così sotto l'ultima pagina non resta spazio vuoto da scorrere e, ingrandendo, anche il lato sinistro si raggiunge. */
+#bb-pages-scaler{transform-origin:top left;width:max-content;display:flex;flex-direction:column;align-items:center;gap:24px}
 .bb-page{position:relative;background:var(--page);box-shadow:var(--shadow);border-radius:2px;contain:layout style}
 /* Calibri è anche il primo font in State.fonts e l'etichetta iniziale di
    #bb-font-current: se il contenuto non lo applicasse DAVVERO, il primo
@@ -197,7 +202,7 @@ button{font:inherit;color:inherit}
 .bb-page-content td,.bb-page-content th{border:1px solid var(--table-border);padding:6px 10px;min-width:0;overflow-wrap:break-word;word-break:break-word}
 .bb-page-content td.bb-cell-sel{background:var(--accent-soft)}
 .bb-page-content img{max-width:100%;cursor:move}
-.bb-page-content img.bb-img-sel{outline:2px solid var(--accent);outline-offset:1px}
+.bb-page-content img.bb-img-sel,.bb-page-content .bb-cbtn.bb-img-sel,.bb-page-content .bb-mnode.bb-img-sel{outline:2px solid var(--accent);outline-offset:1px}
 /* "finto" evidenziatore per la selezione tenuta in memoria mentre il focus è
    su un controllo del ribbon (dropdown font, select dimensione…): il testo
    resta visivamente selezionato finché non si sceglie un'azione. */
@@ -209,7 +214,7 @@ button{font:inherit;color:inherit}
    tutta d'un fiato senza che il campo perda il focus ad ogni carattere. */
 ::highlight(bb-find-all){ background-color:rgba(250,204,21,.55) }
 ::highlight(bb-find-current){ background-color:var(--accent); color:#fff }
-#bb-img-handles{position:absolute;z-index:130;display:none}
+#bb-img-handles{position:fixed;left:0;top:0;width:0;height:0;z-index:130;display:none}
 #bb-img-handles.show{display:block}
 .bb-img-handle{position:absolute;width:10px;height:10px;margin:-5px;background:var(--accent);border:1.5px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .bb-img-handle-nw,.bb-img-handle-se{cursor:nwse-resize}
@@ -220,6 +225,7 @@ button{font:inherit;color:inherit}
    ridimensionano invece SEMPRE mantenendo le proporzioni originali. */
 .bb-img-handle-n,.bb-img-handle-s{cursor:ns-resize}
 .bb-img-handle-e,.bb-img-handle-w{cursor:ew-resize}
+.bb-img-handle-rot{width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--chrome);border:2px solid var(--accent);cursor:grab}
 /* Tabella selezionata come oggetto (non solo la cella per il testo): bordo
    blu tratteggiato + maniglia di trascinamento (in alto a sinistra, come la
    "croce" di Word) + 4 maniglie d'angolo per ridimensionare la larghezza,
@@ -288,15 +294,15 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
 #bb-fc-iframe{flex:1;width:100%;border:none;background:#04120f}
 
 /* IMG TOOLBAR */
-#bb-img-toolbar{position:absolute;z-index:120;display:none;gap:3px;background:var(--chrome);border:1px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:5px}
+#bb-img-toolbar{position:fixed;z-index:120;display:none;gap:3px;background:var(--chrome);border:1px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:5px;flex-wrap:wrap;max-width:min(620px,calc(100vw - 24px))}
 #bb-img-toolbar.open{display:flex}
-#bb-img-toolbar button{border:1px solid var(--line);background:var(--chrome-2);border-radius:5px;height:28px;padding:0 8px;cursor:pointer;font-size:12px}
+#bb-img-toolbar button{border:1px solid var(--line);background:var(--chrome-2);border-radius:5px;height:28px;padding:0 8px;cursor:pointer;font-size:12px;white-space:nowrap}
 #bb-img-toolbar button:hover{border-color:var(--line-2)}
 #bb-img-toolbar button.danger:hover{background:var(--danger);color:#fff;border-color:var(--danger)}
 
 /* TABLE TOOLBAR (solo per modificare una tabella già esistente, importata o
    incollata: niente pulsante/toolbar per crearne una nuova) */
-#bb-table-toolbar{position:absolute;z-index:120;display:none;gap:3px;background:var(--chrome);border:1px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:5px;flex-wrap:wrap;max-width:360px;align-items:center}
+#bb-table-toolbar{position:fixed;z-index:120;display:none;gap:3px;background:var(--chrome);border:1px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:5px;flex-wrap:wrap;max-width:360px;align-items:center}
 #bb-table-toolbar.open{display:flex}
 #bb-table-toolbar button{border:1px solid var(--line);background:var(--chrome-2);border-radius:5px;height:28px;padding:0 8px;cursor:pointer;font-size:12px;white-space:nowrap}
 #bb-table-toolbar button:hover{border-color:var(--line-2)}
@@ -336,7 +342,7 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
    funziona in modo affidabile: i browser lo ignorano spesso nei contenitori
    flex, altra causa nota di pagine tagliate/mescolate in stampa. */
 @media print{
-  html,body{height:auto!important}
+  html,body{height:auto!important;overflow:visible!important}
   #bb-app{height:auto!important;overflow:visible!important}
   .bb-chrome{display:none!important}
   #bb-body{display:block!important}
@@ -353,10 +359,11 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
      (scalandola verso il centro, da cui il lato sinistro che sembra
      "spostato") per farla rientrare: max-content rende il contenitore sempre
      esattamente largo quanto .bb-page, indipendentemente da tutto il resto. */
-  #bb-pages-scaler{transform:none!important;position:static!important;display:block!important;gap:0;width:max-content!important}
+  #bb-pages-scaler{transform:none!important;position:static!important;display:block!important;gap:0;width:max-content!important;margin:0!important}
   .bb-page{box-shadow:none;margin:0;page-break-after:always;break-after:page;border-radius:0}
   .bb-page:last-child{page-break-after:auto;break-after:auto}  /* niente foglio bianco finale */
-  .bb-page{background:#fff!important}
+  .bb-page:not([data-bb-bg]){background:#fff!important}
+  .bb-page[data-bb-bg]{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .bb-page-content{color:#000}   /* tema scuro: la carta stampata è bianca, il testo predefinito nero */
   .bb-page-del,.bb-page-num{display:none!important}
 }
@@ -375,7 +382,6 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
 <symbol id="ico-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8 6 18M18 6l1.8-1.8"/></symbol>
 <symbol id="ico-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="ico-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><polyline points="21 15 16 10 5 21"/></symbol>
-<symbol id="ico-hr" viewBox="0 0 24 24"><line x1="4" y1="12" x2="20" y2="12"/></symbol>
 <symbol id="ico-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></symbol>
 <symbol id="ico-pagebreak" viewBox="0 0 24 24"><line x1="3" y1="7" x2="21" y2="7" stroke-dasharray="2.5 2.5"/><polyline points="9 13 12 16 15 13"/><line x1="12" y1="11" x2="12" y2="16"/></symbol>
 <symbol id="ico-zoomout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.2" y2="16.2"/><line x1="8" y1="11" x2="14" y2="11"/></symbol>
@@ -446,6 +452,7 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
       <button class="bb-tab" data-tab="insert">Inserisci</button>
       <button class="bb-tab" data-tab="layout">Layout</button>
       <button class="bb-tab" data-tab="view">Visualizza</button>
+      <button class="bb-tab" data-tab="maps">Mappe Semplici</button>
       <button class="bb-tab" data-tab="myfonts">I miei font</button>
     </div>
     <div id="bb-ribbon-panels">
@@ -590,7 +597,6 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
           <div class="bb-group-body">
             <button class="bb-btn big" data-cmd="insertUnorderedList"><span class="bb-big-ico">•</span>Punti</button>
             <button class="bb-btn big" data-cmd="insertOrderedList"><span class="bb-big-ico">1.</span>Numeri</button>
-            <button class="bb-btn big" id="bb-ins-hr"><svg class="bb-ico bb-big-ico"><use href="#ico-hr"></use></svg>Linea</button>
           </div>
           <div class="bb-group-label">Liste</div>
         </div>
@@ -669,6 +675,9 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
       </div>
 
       <!-- I MIEI FONT -->
+      <!-- MAPPE SEMPLICI (riempito da modules/maps.js) -->
+      <div class="bb-panel bb-maps-panel" data-panel="maps"></div>
+
       <div class="bb-panel bb-myfonts-panel" data-panel="myfonts">
         <div id="bb-myfonts-empty" class="bb-small">Nessun font creato ancora — usa il bottone dorato <b>Crea Font</b> nella tab Home per disegnarne uno.</div>
         <div id="bb-myfonts-grid" class="bb-myfonts-grid"></div>
@@ -809,6 +818,7 @@ kbd{background:var(--chrome-2);border:1px solid var(--line-2);border-bottom-widt
   <div class="bb-img-handle bb-img-handle-edge bb-img-handle-s" data-pos="s" title="Ridimensiona solo in altezza"></div>
   <div class="bb-img-handle bb-img-handle-edge bb-img-handle-e" data-pos="e" title="Ridimensiona solo in larghezza"></div>
   <div class="bb-img-handle bb-img-handle-edge bb-img-handle-w" data-pos="w" title="Ridimensiona solo in larghezza"></div>
+  <div class="bb-img-handle bb-img-handle-rot" data-pos="rot" title="Ruota (Maiusc = a scatti di 15°)"></div>
 </div>
 <div class="bb-ctx" id="bb-ctx"></div>
 <div id="bb-edit-ctx">
@@ -874,7 +884,7 @@ function setLoadingSub(s){ $('#bb-loading-sub').textContent=s||''; }
 function hideLoading(){ $('#bb-loading').classList.remove('open'); }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function escapeXml(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c])); }
-const DOWNLOAD_MIME_BY_EXT={pdf:'application/pdf',blab:'application/json',ttf:'font/ttf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+const DOWNLOAD_MIME_BY_EXT={pdf:'application/pdf',blab:'application/json',ttf:'font/ttf'};
 /** Salva un file scelto dall'utente. Con la File System Access API (Chrome/Edge
     e quindi anche la finestra nativa dell'app, basata su WebView2) si apre una
     VERA finestra di sistema "Salva con nome" dove scegliere cartella e nome:
@@ -961,7 +971,7 @@ function sanitizeHtml(html){ return HtmlSanitizer.sanitize(html); }
 const APP_VERSION='1.1.0';
 
 /* ======================= API PER I MODULI (window.BB) ======================= */
-// Le funzioni più grandi (intestazioni/piè di pagina, esportazione DOCX, sommario, note, cronologia,
+// Le funzioni più grandi (intestazioni/piè di pagina, sommario, note, cronologia,
 // lingue…) vivono in modules/*.js, caricati dopo questo script, e usano solo questa API pubblica.
 const BB = {
   version:APP_VERSION,
@@ -1091,7 +1101,7 @@ function pasteSettle(reflow){
   const an=sel.rangeCount?sel.anchorNode:null, ao=sel.rangeCount?sel.anchorOffset:0;
   sel.removeAllRanges();
   reflow();
-  if(blk && blk.isConnected && blk.closest('.bb-page-content')){
+  if(blk && blk.isConnected && blk.closest && blk.closest('.bb-page-content')){
     try{
       const r=document.createRange();
       // punto esatto di prima (nodo di testo + offset) se il nodo esiste ancora, altrimenti fine blocco
@@ -1118,6 +1128,26 @@ const Pages = {
     let [w,h]=PAGE_MM[State.pageSize];
     if(State.orient==='landscape')[w,h]=[h,w];
     return {w,h};
+  },
+  /** Spazio minimo per il testo tra due margini opposti (mm): senza, margini troppo grandi (o un formato
+      più piccolo con gli stessi margini) lasciavano una colonna stretta e il contenuto usciva dal foglio. */
+  MIN_BODY_MM:40,
+  syncMarginInputs(){
+    const m=State.margins;
+    $('#bb-side-mtop').value=$('#bb-m-top').value=m.top; $('#bb-side-mbottom').value=$('#bb-m-bottom').value=m.bottom;
+    $('#bb-side-mleft').value=$('#bb-m-left').value=m.left; $('#bb-side-mright').value=$('#bb-m-right').value=m.right;
+  },
+  /** Porta i margini a valori sensati (0–60 mm, almeno MIN_BODY_MM di spazio utile) per il formato attuale. */
+  fitMargins(){
+    const {w,h}=this.dims(), m=State.margins, num=v=>{ v=+v; return isFinite(v)?Math.max(0,Math.min(60,v)):25; };
+    let changed=false;
+    [['left','right',w],['top','bottom',h]].forEach(([a,b,dim])=>{
+      let x=num(m[a]), y=num(m[b]); const room=Math.max(0,dim-this.MIN_BODY_MM);
+      if(x+y>room){ const k=room/(x+y); x=Math.floor(x*k); y=Math.floor(y*k); }
+      if(x!==m[a]||y!==m[b]) changed=true; m[a]=x; m[b]=y;
+    });
+    this.syncMarginInputs();
+    return changed;
   },
   applyPageStyle(el){
     const {w,h}=this.dims();
@@ -1147,8 +1177,9 @@ const Pages = {
     page.appendChild(del); page.appendChild(content); page.appendChild(num);
     this.applyPageStyle(page);
     del.addEventListener('click',(e)=>{ e.preventDefault(); e.stopPropagation(); const i=State.pages.findIndex(p=>p.el===page); this.deletePage(i); });
-    content.addEventListener('input',()=>{
+    content.addEventListener('input',(ev)=>{
       Format.applyFontMarkers(content); // digitando con un font "segnaposto" attivo (vedi Format.font)
+      Format.applyChosenFont(ev);       // il carattere battuto prende il font scelto nel menu
       Autosave.mark(); Stats.update(); History.scheduleSnapshot(); scheduleReflow();
       const i=State.pages.findIndex(p=>p.el===page); if(i>=0) Navigator.scheduleUpdate(i);
     });
@@ -1203,6 +1234,7 @@ const Pages = {
   addPage(html, atIndex){
     const p=this.createEl(html);
     const idx = (typeof atIndex==='number')? Math.max(0,Math.min(atIndex,State.pages.length)) : State.pages.length;
+    BB.emit('pageCreated',{page:p,prev:State.pages[idx-1]||null});     // es. la nuova pagina eredita lo sfondo di quella prima
     State.pages.splice(idx,0,p);
     const scaler=$('#bb-pages-scaler');
     if(idx>=scaler.children.length) scaler.appendChild(p.el);
@@ -1276,7 +1308,7 @@ const Pages = {
   /** true se la pagina contiene qualcosa di significativo (anche solo un paio
       di lettere, o una sola immagine senza testo). */
   _hasContent(content){
-    if(content.querySelector('img,table,[data-bb-pgstart]')) return true;
+    if(content.querySelector('img,table,.bb-cbtn,.bb-mnode,.bb-mlayer,[data-bb-pgstart]')) return true;
     return content.textContent.trim().length>0;
   },
   /** Crea e inserisce una pagina vuota SENZA spostare il focus/toast/history:
@@ -1284,6 +1316,7 @@ const Pages = {
       mentre scrive (non deve rubargli il cursore). */
   _insertPageAt(idx){
     const p=this.createEl('');
+    BB.emit('pageCreated',{page:p,prev:State.pages[idx-1]||null});
     State.pages.splice(idx,0,p);
     const scaler=$('#bb-pages-scaler');
     if(idx>=scaler.children.length) scaler.appendChild(p.el);
@@ -1365,6 +1398,7 @@ const Pages = {
       appena OGNI immagine non ancora pronta si stabilizza (load/error), non
       solo sperare che sia già pronta entro il prossimo giro schedulato. */
   _watchUnsettledImages(){
+    if(typeof Media!=='undefined') Media.fitFlowImages();
     document.querySelectorAll('.bb-page-content img').forEach(img=>{
       if(img.complete || img.dataset.bbReflowHooked) return;
       img.dataset.bbReflowHooked='1';
@@ -1372,6 +1406,16 @@ const Pages = {
       img.addEventListener('load',retry,{once:true});
       img.addEventListener('error',retry,{once:true});
     });
+  },
+  /** Dopo aver caricato un documento (PDF, OCR, .blab): aspetta le immagini e ripete il reflow finché le pagine non cambiano più.
+      Un solo passaggio subito dopo il caricamento lascia le pagine in uno stato non stabile (blocchi spinti alla pagina dopo mentre
+      le immagini non erano ancora pronte): salvandolo e riaprendolo il reflow li riportava su e il documento cambiava. */
+  async settle(){
+    try{
+      const imgs=Array.from(document.querySelectorAll('.bb-page-content img')).filter(i=>!i.complete);
+      if(imgs.length) await Promise.race([Promise.all(imgs.map(i=>(i.decode?i.decode():Promise.resolve()).catch(()=>0))),new Promise(r=>setTimeout(r,5000))]);
+      for(let k=0;k<10;k++){ await new Promise(r=>requestAnimationFrame(()=>r())); if(!this.reflow()) break; }
+    }catch(e){ console.error('Assestamento pagine non riuscito',e); }
   },
   reflow(){
     this._watchUnsettledImages();
@@ -1566,13 +1610,14 @@ const Pages = {
       $('#bb-pagesize').value=State.pageSize; $('#bb-side-pagesize').value=State.pageSize; $('#bb-orient').value=State.orient;
       $('#bb-side-mtop').value=$('#bb-m-top').value=State.margins.top; $('#bb-side-mbottom').value=$('#bb-m-bottom').value=State.margins.bottom;
       $('#bb-side-mleft').value=$('#bb-m-left').value=State.margins.left; $('#bb-side-mright').value=$('#bb-m-right').value=State.margins.right;
+      this.fitMargins();
     }
     BB.setExt(data.meta&&data.meta.ext);
     State.pages=[]; const htmls=(data.pages&&data.pages.length)?data.pages:['<p><br></p>'];
     htmls.forEach(h=>State.pages.push(this.createEl(h)));
     State.active=0; this.mount(); Stats.update(); BB.emit('deserialized');
   },
-  restyleAll(){ State.pages.forEach(p=>this.applyPageStyle(p.el)); this.reflow(); Navigator.render(); BB.emit('restyle'); }
+  restyleAll(){ State.pages.forEach(p=>this.applyPageStyle(p.el)); this.reflow(); Media.fitFloating(); Navigator.render(); BB.emit('restyle'); }
 };
 /** Reflow "in tempo reale" ma con una breve pausa dopo l'ultimo tasto
     premuto: ricalcolarlo ad ogni carattere sarebbe pesante e inutile mentre
@@ -1783,10 +1828,42 @@ function restoreEditorSelection(){
 
 /* ======================= FORMAT ======================= */
 const Format = {
+  /** Col cursore SENZA selezione, font e stili scelti (grassetto, corsivo, sottolineato...) valgono per il testo che
+      si scrivera': sono stili "in sospeso" del browser, che si azzerano ogni volta che la selezione viene
+      ripristinata (cosa che exec() fa a ogni comando). Quindi si ricorda dove e' il cursore e quali stili sono
+      attivi li' e, finche' il cursore non si sposta, si rimettono dopo ogni comando; l'etichetta del menu font
+      mostra il font scelto invece di tornare a quello predefinito. */
+  _caret:null,
+  /** Font SCELTO dall'utente nel menu: il menu mostra solo quello e resta cosi' ovunque si clicchi nella pagina
+      (non segue il testo sotto il cursore); il testo che si scrive, in qualunque punto, esce in quel font. */
+  chosenFont:null,
+  TOGGLES:['bold','italic','underline','strikeThrough','subscript','superscript'],
+  _caretRec(create){
+    const s=window.getSelection();
+    if(!(s.rangeCount&&s.isCollapsed)){ this._caret=null; return null; }
+    const c=this._caret;
+    if(c&&c.node===s.anchorNode&&c.off===s.anchorOffset) return c;
+    if(!create){ this._caret=null; return null; }
+    return (this._caret={node:s.anchorNode,off:s.anchorOffset,font:null,styles:new Set()});
+  },
+  _state(c){ try{ return document.queryCommandState(c); }catch(e){ return false; } },
+  _reapplyCaret(rec,except){
+    rec.styles.forEach(c=>{ if(c!==except&&!this._state(c)) document.execCommand(c,false,null); });
+    const s=window.getSelection(); if(s.rangeCount){ rec.node=s.anchorNode; rec.off=s.anchorOffset; }
+  },
   exec(cmd,val){
     Pages.activeContent().focus();
     restoreEditorSelection();
-    const ok=document.execCommand(cmd,false,val||null); Autosave.mark(); Stats.update(); History.snapshot(); this.syncToolbar(); return ok; },
+    const rec=this._caretRec(true);
+    // il ripristino della selezione ha azzerato gli stili in sospeso: si rimettono PRIMA del comando, cosi' un
+    // secondo clic su "grassetto" lo toglie davvero invece di riaccenderlo
+    if(rec&&rec.styles.size) this._reapplyCaret(rec,null);
+    const ok=document.execCommand(cmd,false,val||null);
+    if(rec){
+      if(this.TOGGLES.includes(cmd)){ if(this._state(cmd)) rec.styles.add(cmd); else rec.styles.delete(cmd); }
+      this._reapplyCaret(rec,cmd);
+    }
+    Autosave.mark(); Stats.update(); History.snapshot(); this.syncToolbar(); return ok; },
   block(tag){ this.exec('formatBlock', tag==='p'?'p':'<'+tag+'>'); },
   // Bug noto di Chrome: execCommand('fontName', nome) fallisce silenziosamente
   // (non applica nulla, nessun errore) se "nome" contiene una parola che
@@ -1797,6 +1874,23 @@ const Format = {
   // <font> creati DOPO (digitando con il cursore, senza selezione) vengono
   // corretti al volo dal listener 'input' in Pages.createEl.
   FONT_MARKER:'__bbfontmarker__', _pendingFontName:null,
+  /** Dopo un carattere battuto con il cursore: se il testo li' non e' nel font scelto, il carattere (e quelli che
+      seguiranno, perche' il cursore resta dentro) finisce in uno <span> con il font scelto. Non si usa
+      execCommand: cosi' funziona anche su una riga vuota o cliccando in un punto qualunque della pagina. */
+  applyChosenFont(e){
+    if(!this.chosenFont||!e||e.inputType!=='insertText'||!e.data) return;
+    const s=window.getSelection(); if(!s.rangeCount||!s.isCollapsed) return;
+    const node=s.anchorNode, n=e.data.length, off=s.anchorOffset;
+    if(!node||node.nodeType!==3||off<n) return;
+    const el=node.parentElement; if(!el||!el.closest('.bb-page-content')) return;
+    const fam=getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim();
+    if(fam.toLowerCase()===this.chosenFont.toLowerCase()) return;
+    const typed=node.splitText(off-n);
+    if(typed.length>n) typed.splitText(n);
+    const span=document.createElement('span'); span.style.fontFamily="'"+this.chosenFont.replace(/'/g,"\\'")+"'";
+    typed.parentNode.insertBefore(span,typed); span.appendChild(typed);
+    const r=document.createRange(); r.setStart(typed,n); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+  },
   applyFontMarkers(root){
     if(!this._pendingFontName || !root) return;
     const safe=this._pendingFontName.replace(/'/g,"\\'");
@@ -1807,9 +1901,12 @@ const Format = {
   font(name){
     Pages.activeContent().focus();
     restoreEditorSelection();
-    this._pendingFontName=name;
-    document.execCommand('fontName', false, this.FONT_MARKER);
-    this.applyFontMarkers(Pages.activeContent());
+    this._pendingFontName=name; this.chosenFont=name;
+    const sl=window.getSelection();
+    if(sl.rangeCount&&!sl.isCollapsed){          // testo selezionato: il font si applica a quel testo
+      document.execCommand('fontName', false, this.FONT_MARKER);
+      this.applyFontMarkers(Pages.activeContent());
+    }                                           // cursore senza selezione: vale per il testo che si scrivera' (vedi applyChosenFont)
     Autosave.mark(); Stats.update(); History.snapshot(); this.syncToolbar();
     $('#bb-font-current').textContent=name;
   },
@@ -1868,7 +1965,13 @@ const Format = {
     });
     try{ const blk=(document.queryCommandValue('formatBlock')||'p').toLowerCase().replace(/[<>]/g,'');
       const sel=$('#bb-block'); if(sel && [...sel.options].some(o=>o.value===blk)) sel.value=blk; }catch(e){}
-    try{ const fn=(document.queryCommandValue('fontName')||'').replace(/["']/g,'').split(',')[0].trim(); if(fn)$('#bb-font-current').textContent=fn; }catch(e){}
+    try{
+      let fn=(document.queryCommandValue('fontName')||'').replace(/["']/g,'').split(',')[0].trim();
+      // font scelto per il cursore (ancora senza testo) o segnaposto interno: l'etichetta mostra quello vero
+      if(this.chosenFont) fn=this.chosenFont;
+      else if(fn===this.FONT_MARKER) fn=this._pendingFontName||'';
+      if(fn)$('#bb-font-current').textContent=fn;
+    }catch(e){}
   }
 };
 
@@ -1883,7 +1986,9 @@ const Tables = {
   selectedTable:null, selectedCell:null,
   onEditorClick(e){
     const cell=e.target.closest('td,th'); const table=e.target.closest('table');
-    if(table&&cell){ this.select(table,cell); } else { this.hideToolbar(); this.clearSel(); }
+    // un'immagine o un bottone ha già la sua barra: quella della tabella non deve comparirle sopra
+    const obj=(e.target.tagName==='IMG')||!!e.target.closest('.bb-cbtn,.bb-mnode');
+    if(table&&cell&&!obj&&table.getAttribute('data-bb-src')!=='photos'){ this.select(table,cell); } else { this.hideToolbar(); this.clearSel(); }
   },
   clearSel(){ $$('.bb-cell-sel').forEach(c=>c.classList.remove('bb-cell-sel')); },
   select(table,cell){
@@ -1901,12 +2006,8 @@ const Tables = {
     tb.appendChild(mk('🗑 Riga','Elimina la riga dove si trova il cursore',()=>this.delRow(),'danger'));
     tb.appendChild(mk('🗑 Colonna','Elimina la colonna dove si trova il cursore',()=>this.delCol(),'danger'));
     tb.appendChild(mk('🗑 Tabella','Elimina l\'intera tabella',()=>this.delTable(),'danger'));
-    const r=table.getBoundingClientRect();
     tb.classList.add('open');
-    const areaTop=($('#bb-editor-area')||document.body).getBoundingClientRect().top;
-    let top=r.top-tb.offsetHeight-6; if(top<areaTop+4) top=Math.max(areaTop+4,r.top+6);
-    tb.style.left=(window.scrollX+Math.max(4,Math.min(r.left,window.innerWidth-tb.offsetWidth-4)))+'px';
-    tb.style.top=(window.scrollY+top)+'px';
+    placeFloating(tb,table.getBoundingClientRect());
   },
   hideToolbar(){ $('#bb-table-toolbar').classList.remove('open'); },
   /** Mappa della griglia reale della tabella: map[riga][colonna] = cella che
@@ -2062,6 +2163,23 @@ function stripUnsupportedContent(root){
 // da/verso il documento) invece di spostarla. Al primo movimento reale
 // l'immagine viene "promossa" a posizionamento assoluto (ancorata alla sua
 // pagina) così può essere spostata liberamente in pixel.
+/** Posiziona una barra (immagine/tabella) vicino a `r` (rettangolo in coordinate finestra) restando sempre
+    dentro l'area di scrittura: sopra l'elemento se c'e' posto, altrimenti dentro. Se l'elemento non si vede
+    (scorso fuori dall'area) la barra si nasconde invece di finire sotto la pagina e allargare il documento. */
+function placeFloating(tb,r,gap){
+  const a=($('#bb-editor-area')||document.body).getBoundingClientRect();
+  const visible=r.bottom>a.top+8&&r.top<a.bottom-8&&r.right>a.left+8&&r.left<a.right-8;
+  tb.style.visibility=visible?'visible':'hidden';
+  tb.style.maxWidth=Math.max(160,Math.min(tb.id==='bb-table-toolbar'?360:620,Math.floor(a.width-8)))+'px';          // mai piu' larga dell'area: va a capo invece di uscire
+  const h=tb.offsetHeight, w=tb.offsetWidth;
+  gap=gap||6;
+  // sopra l'elemento se c'è posto; altrimenti sotto; solo se non c'è posto né sopra né sotto, dentro (copre l'elemento)
+  let top=r.top-h-gap;
+  if(top<a.top+4){ const below=r.bottom+10; top=(below+h<=a.bottom-4)?below:r.top+6; }
+  top=Math.max(a.top+4,Math.min(top,a.bottom-h-4));
+  const left=Math.max(a.left+4,Math.min(r.left,a.right-w-4));
+  tb.style.left=Math.round(left)+'px'; tb.style.top=Math.round(top)+'px';
+}
 const Media = {
   selected:null,
   /** Una foto da telefono pesa 3-8 MB e a schermo/stampa non servono 4000 px: si
@@ -2091,148 +2209,300 @@ const Media = {
     };
     reader.readAsDataURL(file);
   },
+  /** Oggetto "fluttuante" che si può selezionare, spostare, ruotare e ridimensionare: un'immagine o un bottone. */
+  objOf(t){
+    if(!t||!t.closest) return null;
+    if(t.tagName==='IMG') return t;
+    return t.closest('.bb-cbtn,.bb-mnode');
+  },
+  isImg(o){ return !!o && o.tagName==='IMG'; },
+  /** Il puntatore è proprio sopra le lettere di un testo (non sul suo riquadro vuoto, sul margine o tra due righe)? */
+  _onGlyph(x,y){
+    const r=document.caretRangeFromPoint?document.caretRangeFromPoint(x,y):null;
+    if(!r||r.startContainer.nodeType!==3) return false;
+    const g=document.createRange(); g.selectNodeContents(r.startContainer);
+    for(const q of g.getClientRects()) if(x>=q.left-1&&x<=q.right+1&&y>=q.top-1&&y<=q.bottom+1) return true;
+    return false;
+  },
+  /** Oggetto (immagine o bottone) scelto da un clic. Oltre a quello sotto il puntatore conta la geometria: un riquadro di
+      testo vuoto o più largo del suo testo, sopra o accanto a una foto, non deve «rubarle» il clic; il testo vince solo se si
+      clicca proprio sulle sue lettere. Tra più oggetti sovrapposti vince il più piccolo. */
+  objAt(e){
+    const direct=this.objOf(e.target); if(direct) return direct;
+    const t=e.target; if(!t||!t.closest||t.closest('td,th')) return null;
+    const content=t.closest('.bb-page-content'); if(!content) return null;
+    const x=e.clientX, y=e.clientY;
+    if(this._onGlyph(x,y)) return null;
+    let best=null, area=Infinity;
+    content.querySelectorAll('img,.bb-cbtn,.bb-mnode').forEach(o=>{
+      if(o.closest('td,th')||!o.offsetWidth||!o.offsetHeight) return;
+      const g=this._geom(o), dx=x-g.cx, dy=y-g.cy, c=Math.cos(g.th), s=Math.sin(g.th);
+      const px=dx*c+dy*s, py=-dx*s+dy*c;
+      if(Math.abs(px)<=g.w/2+1 && Math.abs(py)<=g.h/2+1 && g.w*g.h<=area){ best=o; area=g.w*g.h; }
+    });
+    return best;
+  },
   onEditorClick(e){
-    if(e.target.tagName==='IMG'){ this.select(e.target); }
-    else { this.deselect(); }
+    const o=this.objAt(e);
+    if(o){ this.select(o); } else { this.deselect(); }
   },
   /** mousedown delegato dal contenuto pagina (vedi Pages.createEl): blocca il
       drag nativo e avvia subito il tracking dello spostamento a mano.
       Un'immagine dentro una tabella resta contenuta nella sua cella (come in
       Word): niente posizionamento libero, solo selezione/ridimensionamento. */
   onEditorMouseDown(e){
-    if(e.target.tagName!=='IMG') return;
+    const o=this.objAt(e); if(!o) return;
     e.preventDefault();
-    this.select(e.target);
-    if(!e.target.closest('td,th')) this._startMove(e.target,e);
+    this.select(o);
+    if(e.button===0 && !o.closest('td,th')) this._startMove(o,e);
   },
-  select(img){
-    this.deselect(); this.selected=img; img.classList.add('bb-img-sel');
+  select(o){
+    this.deselect(); this.selected=o; o.classList.add('bb-img-sel');
     const tb=$('#bb-img-toolbar'); tb.innerHTML='';
-    const mk=(label,fn,cls)=>{ const b=document.createElement('button'); b.textContent=label; if(cls)b.className=cls; b.onclick=(ev)=>{ev.preventDefault();ev.stopPropagation();fn();}; return b; };
-    tb.appendChild(mk('⬅ Sinistra',()=>this.align('left')));
-    tb.appendChild(mk('⬄ Centro',()=>this.align('center')));
-    tb.appendChild(mk('➡ Destra',()=>this.align('right')));
+    const mk=(label,fn,cls,title)=>{ const b=document.createElement('button'); b.type='button'; b.textContent=label; if(cls)b.className=cls; if(title)b.title=title; b.onclick=(ev)=>{ev.preventDefault();ev.stopPropagation();fn();}; return b; };
+    const img=this.isImg(o);
+    if(img){
+      tb.appendChild(mk('⬅ Sinistra',()=>this.align('left')));
+      tb.appendChild(mk('⬄ Centro',()=>this.align('center')));
+      tb.appendChild(mk('➡ Destra',()=>this.align('right')));
+    }
     tb.appendChild(mk('− 10%',()=>this.scale(0.9)));
     tb.appendChild(mk('+ 10%',()=>this.scale(1.1)));
-    tb.appendChild(mk('↺ Reset',()=>this.reset()));
+    if(img) tb.appendChild(mk('↺ Reset',()=>this.reset()));
     tb.appendChild(mk('📐 Dimensioni…',()=>this.dims()));
+    tb.appendChild(mk('↶',()=>this.rotateBy(-90),'','Ruota di 90° a sinistra'));
+    tb.appendChild(mk('↷',()=>this.rotateBy(90),'','Ruota di 90° a destra'));
     tb.appendChild(mk('🗑 Elimina',()=>this.remove(),'danger'));
     tb.classList.add('open');
     this._positionToolbar();
     this._updateHandles();
+    BB.emit('mediaSelect',o);
   },
   deselect(){
-    if(this.selected){ this.selected.classList.remove('bb-img-sel'); this.selected=null; }
+    if(this.selected){ this.selected.classList.remove('bb-img-sel'); this.selected=null; BB.emit('mediaDeselect'); }
     $('#bb-img-toolbar').classList.remove('open');
     $('#bb-img-handles').classList.remove('show');
   },
   _positionToolbar(){
     if(!this.selected) return;
-    const r=this.selected.getBoundingClientRect(); const tb=$('#bb-img-toolbar');
-    // sopra l'immagine; se così uscirebbe dall'area di scrittura (finendo sopra il ribbon e
-    // coprendone i pulsanti) va dentro l'immagine, in alto
-    const areaTop=($('#bb-editor-area')||document.body).getBoundingClientRect().top;
-    let top=r.top-tb.offsetHeight-6; if(top<areaTop+4) top=Math.max(areaTop+4,r.top+6);
-    tb.style.left=(window.scrollX+Math.max(4,Math.min(r.left,window.innerWidth-tb.offsetWidth-4)))+'px';
-    tb.style.top=(window.scrollY+top)+'px';
+    // sopra l'oggetto resta libero lo spazio della maniglia di rotazione (che non deve finire sotto la barra)
+    placeFloating($('#bb-img-toolbar'),this.selected.getBoundingClientRect(),this.selected.closest('td,th')?6:36);
   },
-  /** Riposiziona le 4 maniglie d'angolo (hitbox di ridimensionamento) sopra
-      l'immagine selezionata, in coordinate documento come il toolbar. */
+  /* ---- geometria: la pagina è scalata dallo zoom, le coordinate di pagina (left/top/width/height) no ---- */
+  _scale(page){ const r=page.getBoundingClientRect(); return (page.offsetWidth&&r.width/page.offsetWidth)||1; },
+  _rot(o){ const m=/rotate\((-?[\d.]+)deg\)/.exec(o.style.transform||''); return m?parseFloat(m[1]):0; },
+  _setRot(o,deg){
+    deg=((deg%360)+540)%360-180; deg=Math.round(deg*10)/10;
+    if(deg===-180) deg=180;
+    o.style.transform=deg?'rotate('+deg+'deg)':'';
+    return deg;
+  },
+  /** Centro e dimensioni dell'oggetto in coordinate della finestra (il centro è lo stesso con o senza rotazione). */
+  _geom(o){
+    const page=o.closest('.bb-page'), s=page?this._scale(page):1, r=o.getBoundingClientRect();
+    return {s, th:this._rot(o)*Math.PI/180, cx:(r.left+r.right)/2, cy:(r.top+r.bottom)/2, w:o.offsetWidth*s, h:o.offsetHeight*s};
+  },
+  /** Maniglie: seguono l'oggetto anche ruotato; quelle fuori dall'area di scrittura si nascondono (altrimenti
+      finiscono sotto la pagina). */
   _updateHandles(){
-    if(!this.selected) return;
-    const r=this.selected.getBoundingClientRect();
-    const midX=(r.left+r.right)/2, midY=(r.top+r.bottom)/2;
-    const pts={
-      nw:[r.left,r.top], ne:[r.right,r.top], sw:[r.left,r.bottom], se:[r.right,r.bottom],
-      n:[midX,r.top], s:[midX,r.bottom], e:[r.right,midY], w:[r.left,midY]
-    };
+    const o=this.selected; if(!o) return;
+    const g=this._geom(o), a=($('#bb-editor-area')||document.body).getBoundingClientRect();
+    const cos=Math.cos(g.th), sin=Math.sin(g.th), hw=g.w/2, hh=g.h/2;
+    const P=(x,y)=>[g.cx+x*cos-y*sin, g.cy+x*sin+y*cos];
+    const pts={ nw:P(-hw,-hh), ne:P(hw,-hh), sw:P(-hw,hh), se:P(hw,hh), n:P(0,-hh), s:P(0,hh), e:P(hw,0), w:P(-hw,0), rot:P(0,-hh-26) };
+    const inCell=!!o.closest('td,th');
     $$('#bb-img-handles .bb-img-handle').forEach(h=>{
       const [x,y]=pts[h.dataset.pos];
-      h.style.left=(window.scrollX+x)+'px'; h.style.top=(window.scrollY+y)+'px';
+      const inside=x>=a.left&&x<=a.right&&y>=a.top&&y<=a.bottom && !(inCell&&h.dataset.pos==='rot');
+      h.style.display=inside?'':'none';
+      h.style.left=Math.round(x)+'px'; h.style.top=Math.round(y)+'px';
     });
     $('#bb-img-handles').classList.add('show');
   },
-  /** Converte l'immagine a posizionamento assoluto ancorato alla sua pagina,
-      preservando la posizione visiva attuale (nessun salto), così può essere
-      spostata/ridimensionata liberamente in pixel invece che nel flusso del
-      testo. No-op se è già in questa modalità o se l'immagine è dentro una
-      tabella (le tabelle sono contenitori: il contenuto resta nella cella,
-      non può "sfondarla" diventando un elemento libero sulla pagina). */
-  _freeFloat(img){
-    if(img.style.position==='absolute'||img.closest('td,th')) return;
-    const page=img.closest('.bb-page'); if(!page) return;
-    const ir=img.getBoundingClientRect(), pr=page.getBoundingClientRect();
-    const left=ir.left-pr.left, top=ir.top-pr.top;
-    img.style.position='absolute'; img.style.float='none'; img.style.margin='0';
-    img.style.left=left+'px'; img.style.top=top+'px';
+  _pageAt(x,y,prefer){
+    const hit=p=>{ const r=p.getBoundingClientRect(); return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom; };
+    if(prefer&&hit(prefer)) return prefer;
+    const p=State.pages.find(pg=>hit(pg.el)); return p?p.el:null;
   },
-  _startMove(img,e){
-    const startX=e.clientX, startY=e.clientY;
-    let moved=false;
+  /** Mantiene l'oggetto (anche ruotato) dentro la sua pagina: niente più contenuto fuori dal foglio. */
+  _clampIn(o){
+    const page=o.closest('.bb-page'); if(!page||o.style.position!=='absolute') return;
+    const pw=page.offsetWidth, ph=page.offsetHeight, w=o.offsetWidth, h=o.offsetHeight, th=this._rot(o)*Math.PI/180;
+    const bw=Math.abs(w*Math.cos(th))+Math.abs(h*Math.sin(th)), bh=Math.abs(w*Math.sin(th))+Math.abs(h*Math.cos(th));
+    let cx=(parseFloat(o.style.left)||0)+w/2, cy=(parseFloat(o.style.top)||0)+h/2;
+    cx=bw>=pw?pw/2:Math.min(Math.max(cx,bw/2),pw-bw/2);
+    cy=bh>=ph?ph/2:Math.min(Math.max(cy,bh/2),ph-bh/2);
+    o.style.left=Math.round((cx-w/2)*10)/10+'px'; o.style.top=Math.round((cy-h/2)*10)/10+'px';
+  },
+  /** Porta l'oggetto con il centro nel punto (cx,cy) della finestra, sulla pagina indicata (anche diversa da quella attuale). */
+  _placeCenter(o,page,cx,cy){
+    const content=page.querySelector('.bb-page-content');
+    if(o.parentNode!==content) content.appendChild(o);                  // passaggio da una pagina all'altra
+    const pr=page.getBoundingClientRect(), s=this._scale(page);
+    o.style.left=((cx-pr.left)/s-o.offsetWidth/2)+'px';
+    o.style.top=((cy-pr.top)/s-o.offsetHeight/2)+'px';
+    this._clampIn(o);
+  },
+  /** La didascalia di una foto di "Impagina foto" resta sotto la foto: la segue quando si sposta o cambia pagina. */
+  _caption(o){
+    const id=o.getAttribute&&o.getAttribute('data-bb-cap'); if(!id) return null;
+    const c=o.closest('.bb-page-content'); return c?c.querySelector('[data-bb-capof="'+id+'"]')||document.querySelector('[data-bb-capof="'+id+'"]'):null;
+  },
+  _syncCaption(o){
+    BB.emit('floatMove',o);                  // chi dipende dalla posizione dell'oggetto (es. i collegamenti delle mappe) si aggiorna
+    const cap=this._caption(o); if(!cap||o.style.position!=='absolute') return;
+    const content=o.closest('.bb-page-content'); if(content&&cap.parentNode!==content) content.appendChild(cap);
+    cap.style.left=o.style.left; cap.style.width=o.offsetWidth+'px';
+    cap.style.top=((parseFloat(o.style.top)||0)+o.offsetHeight+(parseFloat(getComputedStyle(o).borderTopWidth)||0)*2)+'px';
+  },
+  /** Converte l'oggetto a posizionamento assoluto ancorato alla sua pagina,
+      preservando la posizione visiva attuale (nessun salto), così può essere
+      spostato/ridimensionato liberamente in pixel invece che nel flusso del
+      testo. L'oggetto diventa figlio diretto della pagina (non resta dentro un
+      paragrafo: cancellare o spostare il paragrafo non lo tocca). No-op se è già
+      in questa modalità o se sta dentro una tabella (le tabelle sono contenitori:
+      il contenuto resta nella cella). */
+  _freeFloat(o){
+    const content0=o.closest('.bb-page-content');
+    if(o.style.position==='absolute' && o.parentNode===content0) return;
+    if(o.closest('td,th')) return;
+    const page=o.closest('.bb-page'); if(!page) return;
+    const ir=o.getBoundingClientRect(), pr=page.getBoundingClientRect(), s=this._scale(page);
+    const left=(ir.left-pr.left)/s, top=(ir.top-pr.top)/s, holder=o.parentNode;
+    const w=o.offsetWidth, h=o.offsetHeight;
+    // Lo spazio che l'oggetto occupava nel testo resta occupato: il testo sotto NON deve salire al suo posto (succedeva
+    // sulle pagine importate da PDF, dove l'immagine sta in un paragrafo che la distanzia dal testo). Vale se l'oggetto
+    // era solo nel suo paragrafo e non era affiancato dal testo (float); un'immagine dentro una riga di testo
+    // lascia invece il posto alle parole, come è giusto.
+    let gapH=0, gapHolder=null;
+    if(o.style.position!=='absolute' && getComputedStyle(o).float==='none'){
+      const hs=holder===content0?null:holder;
+      const alone=!hs||[...hs.childNodes].every(n=>n===o||n.nodeType===8||(n.nodeType===3&&!n.textContent.trim())||(n.nodeType===1&&n.tagName==='BR'));
+      if(alone){ const cs=getComputedStyle(o); gapH=hs?hs.offsetHeight:Math.round(h+(parseFloat(cs.marginTop)||0)+(parseFloat(cs.marginBottom)||0)); gapHolder=hs; }
+    }
+    let gapEl=null;
+    if(gapH>0&&!gapHolder){ gapEl=document.createElement('p'); gapEl.style.margin='0'; gapEl.innerHTML='<br>'; o.parentNode.insertBefore(gapEl,o); }
+    o.style.position='absolute'; o.style.float='none'; o.style.margin='0'; o.style.display=o.style.display==='block'?'':o.style.display;
+    // il riquadro letto dalla finestra è quello ruotato: il centro è lo stesso, quindi si ricava left/top dal centro
+    o.style.left=(left+(ir.width/s-w)/2)+'px'; o.style.top=(top+(ir.height/s-h)/2)+'px';
+    if(holder!==content0){
+      content0.appendChild(o);
+      if(holder.isConnected && holder.nodeType===1 && !holder.querySelector('img,br,.bb-cbtn,.bb-mnode') && holder.textContent.trim()==='') holder.innerHTML='<br>';
+    }
+    const keep=gapHolder||gapEl;
+    if(gapH>0&&keep){ keep.style.boxSizing='border-box'; keep.style.minHeight=gapH+'px'; }
+  },
+  _startMove(o,e){
+    const startX=e.clientX, startY=e.clientY, area=$('#bb-editor-area');
+    const g0=this._geom(o), offX=startX-g0.cx, offY=startY-g0.cy;
+    let moved=false, last={x:startX,y:startY}, raf=0;
+    const apply=()=>{
+      raf=0;
+      const pg=this._pageAt(last.x,last.y,o.closest('.bb-page')) || o.closest('.bb-page');
+      this._placeCenter(o,pg,last.x-offX,last.y-offY);
+      this._syncCaption(o);
+      this._positionToolbar(); this._updateHandles();
+    };
+    // ai bordi dell'area di scrittura il documento scorre da solo, così si raggiungono le altre pagine
+    const auto=()=>{
+      if(!moved){ raf=0; return; }
+      const r=area.getBoundingClientRect(); let dy=0;
+      if(last.y<r.top+36) dy=-Math.min(24,(r.top+36-last.y)/2+4); else if(last.y>r.bottom-36) dy=Math.min(24,(last.y-(r.bottom-36))/2+4);
+      if(dy){ const b=area.scrollTop; area.scrollTop+=dy; if(area.scrollTop!==b) apply(); }
+      raf=requestAnimationFrame(auto);
+    };
     const onMove=(ev)=>{
       const dx=ev.clientX-startX, dy=ev.clientY-startY;
       if(!moved){
         if(Math.hypot(dx,dy)<3) return; // soglia minima: un semplice click non deve spostare nulla
-        moved=true; this._freeFloat(img);
-        this._moveBaseLeft=parseFloat(img.style.left)||0;
-        this._moveBaseTop=parseFloat(img.style.top)||0;
+        moved=true; this._freeFloat(o);
+        raf=requestAnimationFrame(auto);
       }
-      img.style.left=(this._moveBaseLeft+dx)+'px';
-      img.style.top=(this._moveBaseTop+dy)+'px';
-      this._positionToolbar(); this._updateHandles();
+      last={x:ev.clientX,y:ev.clientY};
+      apply();
     };
     const onUp=()=>{
       document.removeEventListener('mousemove',onMove);
       document.removeEventListener('mouseup',onUp);
-      if(moved) this._after();
+      if(raf) cancelAnimationFrame(raf);
+      if(moved){ moved=false; this._after(); }
     };
     document.addEventListener('mousemove',onMove);
     document.addEventListener('mouseup',onUp);
   },
-  /** Ridimensionamento trascinando una delle 4 maniglie d'angolo, mantenendo
-      le proporzioni originali dell'immagine. Dentro una tabella cambia solo
-      la dimensione (resta nel flusso della cella, che la contiene comunque
-      tramite max-width:100%); fuori da una tabella aggiorna anche la
-      posizione assoluta così l'angolo opposto resta fermo durante il drag. */
-  /** Le 4 maniglie d'angolo ridimensionano SEMPRE mantenendo le proporzioni
-      (comportamento originale, invariato). Le 4 maniglie sui bordi (asse X:
-      est/ovest, solo larghezza; asse Y: nord/sud, solo altezza) sono nuove:
-      cambiano un solo asse alla volta, rompendo apposta il rapporto
-      larghezza/altezza — utile per "schiacciare" o "allungare" un'immagine
-      volutamente, cosa impossibile con i soli angoli. */
+  /** Sposta di pochi pixel con le frecce (Maiusc = 10 px). */
+  nudge(dx,dy){
+    const o=this.selected; if(!o||o.closest('td,th')) return false;
+    this._freeFloat(o);
+    o.style.left=((parseFloat(o.style.left)||0)+dx)+'px'; o.style.top=((parseFloat(o.style.top)||0)+dy)+'px';
+    this._clampIn(o); this._syncCaption(o);
+    Autosave.mark(); History.scheduleSnapshot(); this._positionToolbar(); this._updateHandles();
+    return true;
+  },
+  /** Le 4 maniglie d'angolo ridimensionano SEMPRE mantenendo le proporzioni.
+      Le 4 sui bordi cambiano un solo asse alla volta (larghezza: est/ovest; altezza: nord/sud),
+      rompendo apposta il rapporto — utile per "schiacciare" o "allungare" un'oggetto.
+      Funziona anche con l'oggetto ruotato: si lavora negli assi dell'oggetto e il lato opposto resta fermo.
+      La maniglia tonda sopra ruota l'oggetto (Maiusc = a scatti di 15°). */
   startResize(pos,e){
-    const img=this.selected; if(!img) return;
+    const o=this.selected; if(!o) return;
     e.preventDefault(); e.stopPropagation();
-    const inCell=!!img.closest('td,th');
-    if(!inCell) this._freeFloat(img);
-    const isCorner=(pos==='nw'||pos==='ne'||pos==='sw'||pos==='se');
+    if(pos==='rot'){ this._startRotate(e); return; }
+    const inCell=!!o.closest('td,th');
+    // Nel testo (non libero) si ridimensiona restando nel testo, come in una cella: le parole sotto lo seguono.
+    // Libero lo si diventa solo spostandolo o ruotandolo, mai con un semplice clic su una maniglia.
+    const inFlow=inCell||o.style.position!=='absolute';
+    const page=o.closest('.bb-page'), s=page?this._scale(page):1;
+    const th=inFlow?0:this._rot(o)*Math.PI/180, cos=Math.cos(th), sin=Math.sin(th);
+    const sx=({e:1,ne:1,se:1,w:-1,nw:-1,sw:-1})[pos]||0, sy=({s:1,se:1,sw:1,n:-1,ne:-1,nw:-1})[pos]||0;
+    const isCorner=!!(sx&&sy);
     const startX=e.clientX, startY=e.clientY;
-    const startW=img.offsetWidth||1, startH=img.offsetHeight||1;
-    const ratio=startW/startH||1;
-    const startLeft=inCell?0:(parseFloat(img.style.left)||0), startTop=inCell?0:(parseFloat(img.style.top)||0);
-    const cellMaxW=inCell?Math.max(20,img.closest('td,th').clientWidth):Infinity;
+    const w0=o.offsetWidth||1, h0=o.offsetHeight||1, ratio=w0/h0||1;
+    const l0=inFlow?0:(parseFloat(o.style.left)||0), t0=inFlow?0:(parseFloat(o.style.top)||0);
+    const cx0=l0+w0/2, cy0=t0+h0/2;
+    let cellMaxW=Infinity;
+    if(inCell) cellMaxW=Math.max(20,o.closest('td,th').clientWidth);
+    else if(inFlow){ const c=o.closest('.bb-page-content'); if(c){ const cs=getComputedStyle(c); cellMaxW=Math.max(40,c.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0)); } }
+    const pw=page?page.offsetWidth:Infinity, ph=page?page.offsetHeight:Infinity;
     const onMove=(ev)=>{
-      const dx=ev.clientX-startX, dy=ev.clientY-startY;
-      let w=startW, h=startH, left=startLeft, top=startTop;
-      if(isCorner){
-        if(pos==='se'||pos==='ne') w=Math.max(20,startW+dx); else w=Math.max(20,startW-dx);
-        w=Math.min(w,cellMaxW); // non oltre la cella che la contiene
-        h=w/ratio;
-        if(!inCell){
-          if(pos==='sw'||pos==='nw') left=startLeft+(startW-w);
-          if(pos==='nw'||pos==='ne') top=startTop+(startH-h);
-        }
-      } else if(pos==='e'){ w=Math.min(Math.max(20,startW+dx),cellMaxW); }
-      else if(pos==='w'){ w=Math.min(Math.max(20,startW-dx),cellMaxW); if(!inCell) left=startLeft+(startW-w); }
-      else if(pos==='s'){ h=Math.max(20,startH+dy); }
-      else if(pos==='n'){ h=Math.max(20,startH-dy); if(!inCell) top=startTop+(startH-h); }
-      if(!inCell){ img.style.left=left+'px'; img.style.top=top+'px'; }
-      img.style.width=w+'px'; img.style.height=h+'px';
+      const dxs=(ev.clientX-startX)/s, dys=(ev.clientY-startY)/s;
+      const ux=dxs*cos+dys*sin, uy=-dxs*sin+dys*cos;                 // spostamento negli assi dell'oggetto
+      let w=w0, h=h0;
+      if(isCorner){ w=Math.min(Math.max(20,w0+sx*ux),cellMaxW,pw); h=w/ratio; if(h>ph){ h=ph; w=h*ratio; } }
+      else if(sx){ w=Math.min(Math.max(20,w0+sx*ux),cellMaxW,pw); }
+      else if(sy){ h=Math.min(Math.max(20,h0+sy*uy),ph); }
+      if(!inFlow){
+        const ccx=cx0+(cos*sx*(w-w0)-sin*sy*(h-h0))/2, ccy=cy0+(sin*sx*(w-w0)+cos*sy*(h-h0))/2;
+        o.style.left=(ccx-w/2)+'px'; o.style.top=(ccy-h/2)+'px';
+      }
+      o.style.width=w+'px'; o.style.height=h+'px';
+      if(!inFlow) this._clampIn(o);
+      BB.emit('floatResize',o); this._syncCaption(o);
       this._positionToolbar(); this._updateHandles();
     };
     const onUp=()=>{ document.removeEventListener('mousemove',onMove); document.removeEventListener('mouseup',onUp); this._after(); };
     document.addEventListener('mousemove',onMove);
     document.addEventListener('mouseup',onUp);
+  },
+  _startRotate(e){
+    const o=this.selected; if(!o||o.closest('td,th')) return;
+    let g=this._geom(o), freed=o.style.position==='absolute', n=0;
+    const onMove=(ev)=>{
+      if(!freed){ if(++n<2) return; this._freeFloat(o); g=this._geom(o); freed=true; }   // un clic sulla maniglia non cambia nulla
+      let a=Math.atan2(ev.clientY-g.cy,ev.clientX-g.cx)*180/Math.PI+90;
+      if(ev.shiftKey) a=Math.round(a/15)*15;
+      else { const n=Math.round(a/45)*45; if(Math.abs(a-n)<3) a=n; }     // calamita agli angoli netti
+      this._setRot(o,a); this._clampIn(o); this._syncCaption(o);
+      this._positionToolbar(); this._updateHandles();
+    };
+    const onUp=()=>{ document.removeEventListener('mousemove',onMove); document.removeEventListener('mouseup',onUp); this._after(); };
+    document.addEventListener('mousemove',onMove);
+    document.addEventListener('mouseup',onUp);
+  },
+  rotateBy(d){
+    const o=this.selected; if(!o) return;
+    if(o.closest('td,th')){ toast('Dentro una tabella l\'oggetto non si può ruotare','err'); return; }
+    this._freeFloat(o); this._setRot(o,this._rot(o)+d); this._clampIn(o); this._after();
   },
   /** Immagine e testo stanno su livelli separati: allineare non deve MAI
       spingere via il testo circostante (prima, passando l'immagine a
@@ -2262,19 +2532,72 @@ const Media = {
     else if(dir==='right') left=pageW-padRight-imgW;
     else left=(pageW-imgW)/2;
     i.style.left=Math.max(0,left)+'px';
+    this._clampIn(i); this._syncCaption(i);
     this._after();
   },
-  scale(f){ if(!this.selected)return; const w=this.selected.offsetWidth; this.selected.style.width=Math.round(w*f)+'px'; this.selected.style.height='auto'; this._after(); },
-  reset(){ if(!this.selected)return; const i=this.selected;
-    i.style.width=''; i.style.height=''; i.style.float=''; i.style.margin=''; i.style.position=''; i.style.left=''; i.style.top='';
-    this._after(); },
-  dims(){ if(!this.selected)return; const i=this.selected; const cur=i.offsetWidth;
-    Modal.open('Dimensioni immagine',
-      '<label>Larghezza (px)</label><input id="bb-imgw" type="number" value="'+cur+'" min="20">'+
-      '<label style="margin-top:8px"><input type="checkbox" id="bb-imgratio" checked style="width:auto;height:auto;display:inline"> Mantieni proporzioni</label>',
-      ()=>{ const w=parseInt($('#bb-imgw').value,10); if(w>0){ i.style.width=w+'px'; i.style.height = $('#bb-imgratio').checked?'auto':i.style.height; this._after(); } return true; });
+  /** Cambia le dimensioni tenendo fermo il centro (oggetto libero) e dentro la pagina. */
+  _setSize(o,w,h){
+    const abs=o.style.position==='absolute', w0=o.offsetWidth, h0=o.offsetHeight;
+    const l=parseFloat(o.style.left)||0, t=parseFloat(o.style.top)||0;
+    o.style.width=Math.max(20,Math.round(w))+'px'; o.style.height=(h==='auto')?'auto':Math.max(20,Math.round(h))+'px';
+    if(abs){ o.style.left=(l+(w0-o.offsetWidth)/2)+'px'; o.style.top=(t+(h0-o.offsetHeight)/2)+'px'; this._clampIn(o); this._syncCaption(o); }
+    BB.emit('floatResize',o);
   },
-  remove(){ if(!this.selected)return; this.selected.remove(); this.deselect(); this._after(); },
+  scale(f){ const o=this.selected; if(!o)return;
+    const w=o.offsetWidth, h=o.offsetHeight;
+    if(this.isImg(o)) this._setSize(o,w*f,'auto'); else this._setSize(o,w*f,h*f);
+    this._after(); },
+  reset(){ if(!this.selected)return; const i=this.selected;
+    i.style.width=''; i.style.height=''; i.style.float=''; i.style.margin=''; i.style.position=''; i.style.left=''; i.style.top=''; i.style.transform='';
+    const c=this._caption(i); if(c) c.remove();
+    i.removeAttribute('data-bb-cap');
+    this._after(); },
+  dims(){ if(!this.selected)return; const o=this.selected, inCell=!!o.closest('td,th'), img=this.isImg(o);
+    const w0=o.offsetWidth, h0=o.offsetHeight, rot=Math.round(this._rot(o));
+    Modal.open(img?'Dimensioni immagine':'Dimensioni e rotazione',
+      '<label>Larghezza (px)</label><input id="bb-imgw" type="number" value="'+w0+'" min="20">'+
+      '<label style="margin-top:8px">Altezza (px)</label><input id="bb-imgh" type="number" value="'+h0+'" min="20">'+
+      '<label style="margin-top:8px"><input type="checkbox" id="bb-imgratio" checked style="width:auto;height:auto;display:inline"> Mantieni proporzioni</label>'+
+      (inCell?'':'<label style="margin-top:8px">Rotazione (gradi)</label><input id="bb-imgrot" type="number" value="'+rot+'" min="-180" max="180" step="1">'),
+      ()=>{
+        const w=parseInt($('#bb-imgw').value,10), h=parseInt($('#bb-imgh').value,10), keep=$('#bb-imgratio').checked;
+        if(w>0&&h>0){
+          if(keep && img) this._setSize(o,w,'auto'); else this._setSize(o,w,keep?w*h0/w0:h);
+        }
+        const r=$('#bb-imgrot'); if(r&&r.value!==''&&!inCell){ this._freeFloat(o); this._setRot(o,parseFloat(r.value)||0); this._clampIn(o); }
+        this._after(); return true;
+      });
+    const W=$('#bb-imgw'), H=$('#bb-imgh'), K=$('#bb-imgratio');
+    W.addEventListener('input',()=>{ if(K.checked&&+W.value>0) H.value=Math.round(+W.value*h0/w0); });
+    H.addEventListener('input',()=>{ if(K.checked&&+H.value>0) W.value=Math.round(+H.value*w0/h0); });
+  },
+  remove(){ if(!this.selected)return; const o=this.selected; const c=this._caption(o); if(c) c.remove(); o.remove(); this.deselect(); this._after(); },
+  /** Immagini nel testo più alte della pagina: si riducono (proporzioni invariate), altrimenti restano tagliate dal bordo. */
+  fitFlowImages(){
+    State.pages.forEach(p=>{
+      const maxH=parseFloat(p.el.style.getPropertyValue('--content-h'))||0; if(!maxH) return;
+      p.content.querySelectorAll('img').forEach(im=>{
+        if(im.style.position==='absolute'||!im.complete||!im.naturalHeight) return;
+        const h=im.offsetHeight; if(h<=maxH-16) return;
+        const k=(maxH-24)/h; im.style.width=Math.max(20,Math.floor(im.offsetWidth*k))+'px'; im.style.height='auto';
+      });
+    });
+  },
+  /** Gli oggetti liberi più grandi della pagina (dopo un cambio di formato, orientamento o margini) si riducono
+      per starci; quelli fuori dal foglio vengono riportati dentro. */
+  fitFloating(){
+    State.pages.forEach(p=>{
+      const pw=p.el.offsetWidth, ph=p.el.offsetHeight;
+      p.content.querySelectorAll(':scope>img,:scope>.bb-cbtn,:scope>.bb-mnode').forEach(o=>{
+        if(o.style.position!=='absolute') return;
+        const w=o.offsetWidth, h=o.offsetHeight, th=this._rot(o)*Math.PI/180;
+        const bw=Math.abs(w*Math.cos(th))+Math.abs(h*Math.sin(th)), bh=Math.abs(w*Math.sin(th))+Math.abs(h*Math.cos(th));
+        const k=Math.min(1,pw/bw,ph/bh);
+        if(k<1){ o.style.width=Math.floor(w*k)+'px'; o.style.height=Math.floor(h*k)+'px'; BB.emit('floatResize',o); }
+        this._clampIn(o); this._syncCaption(o);
+      });
+    });
+  },
   _after(){ Autosave.mark(); Stats.update(); History.snapshot();
     if(this.selected){ this._positionToolbar(); this._updateHandles(); } }
 };
@@ -2294,7 +2617,8 @@ const Navigator = {
     const p=t._page; if(!p) return; t._dirty=false;
     const mini=t.querySelector('.bb-thumb-mini'); if(!mini) return;
     mini.innerHTML=p.content.innerHTML;
-    requestAnimationFrame(()=>{ const w=p.el.clientWidth||794; mini.style.transform='scale('+(t.clientWidth/w)+')'; mini.style.width=w+'px'; mini.style.height=(p.el.clientHeight||1123)+'px'; });
+    t.style.background=p.el.style.background||'';
+    requestAnimationFrame(()=>{ const w=p.el.clientWidth||794; if(p.el.clientHeight) t.style.aspectRatio=w+'/'+p.el.clientHeight; mini.style.transform='scale('+(t.clientWidth/w)+')'; mini.style.width=w+'px'; mini.style.height=(p.el.clientHeight||1123)+'px'; });
   },
   render(){
     const wrap=$('#bb-thumbs'); const io=this._observer();
@@ -2430,20 +2754,21 @@ const PdfMedia = {
   /** `pdfs`: un documento pdf.js o un elenco (importazione di più PDF in un solo documento). */
   async processPages(pdfs,det){
     pdfs=[].concat(pdfs);
-    let ocr=null; const ocrState={};
+    let ocr=null; const ocrState={}, raws=new Map();
     const models=[], pageRefs=[]; const st={textPages:0,ocrPages:0,tables:0,figures:0,failed:0};
     try{
      for(let fi=0;fi<pdfs.length;fi++){
       const pdf=pdfs[fi], pre=pdfs.length>1?'File '+(fi+1)+'/'+pdfs.length+' · ':'';
       for(let i=1;i<=pdf.numPages;i++){
         const page=await pdf.getPage(i); pageRefs.push({doc:pdf,num:i});
+        if(i===1&&raws.get(pdf)===undefined){ try{ raws.set(pdf,await PdfEngine.RawBg.analyze(await pdf.getData())); }catch(e){ raws.set(pdf,null); } }
         setLoadingSub(pre+'Pagina '+i+' / '+pdf.numPages+': analisi layout…');
         const tc=await page.getTextContent();
         const rawText=tc.items.map(it=>it.str).join(' ').trim();
         let model=null;
         try{
           if(rawText.length>=OCR.TEXT_MIN_LEN){
-            model=await PdfEngine.Analyze.vector(page,{tc,pageNo:i});
+            model=await PdfEngine.Analyze.vector(page,{tc,pageNo:i,rawBg:(raws.get(pdf)||[])[i-1]||null});
             // pagina-immagine con un po' di testo vero (intestazione/piè di pagina):
             // il contenuto vero è nell'immagine, serve l'OCR
             if(model.fullPageImage && (model.textChars<150 || model.needsRaster)) model=null;
@@ -2471,8 +2796,9 @@ const PdfMedia = {
       det=this.detectPageSize(models[0].W*this.PT2MM, models[0].H*this.PT2MM);
       let [pw,ph]=PAGE_MM[det.pageSize]; if(det.orient==='landscape') [pw,ph]=[ph,pw];
       const L=PdfEngine.Layout.compute(models,[pw,ph]);
+      if(L.slide) await PdfEngine.Layout.loadFonts(models);
       const pagesHtml=models.map(m=>PdfEngine.Layout.render(m,L));
-      return {pagesHtml,margins:L.mm,stats:st,det,pageRefs};
+      return {pagesHtml,margins:L.mm,stats:st,det,pageRefs,bgs:PdfEngine.Layout.pageBgs(models)};
     } finally {
       if(ocr) await ocr.terminate();
     }
@@ -2501,7 +2827,7 @@ const Importer = {
     try{
       const data=JSON.parse(await file.text());
       Pages.deserialize(data);
-      Pages.reflow(); Stats.update(); History.snapshot(); Autosave.mark();
+      Pages.reflow(); await Pages.settle(); Stats.update(); History.snapshot(); Autosave.mark(); Zoom.refit();
       $('#bb-doc-title').value=(data.meta&&data.meta.title)||file.name.replace(/\.blab$/i,'');
       toast('File .blab aperto','ok'); status('Documento aperto: '+file.name);
     }catch(e){ console.error(e); toast('Errore apertura file .blab: '+e.message,'err'); }
@@ -2729,12 +3055,14 @@ const Importer = {
       const page1=await pdfs[0].getPage(1);
       const vp1=page1.getViewport({scale:1});
       const det=PdfMedia.detectPageSize(vp1.width*PdfMedia.PT2MM, vp1.height*PdfMedia.PT2MM);
-      const {pagesHtml,margins,stats,det:det2,pageRefs}=await PdfMedia.processPages(pdfs,det);
+      const {pagesHtml,margins,stats,det:det2,pageRefs,bgs}=await PdfMedia.processPages(pdfs,det);
       PdfMedia.applyPageSize(det2); PdfMedia.applyMargins(margins);
       State.pages=[]; pagesHtml.forEach(h=>State.pages.push(Pages.createEl(h)));
       if(!State.pages.length)State.pages.push(Pages.createEl());
+      if(BB.PageBg&&bgs) State.pages.forEach((p,i)=>{ if(bgs[i]) BB.PageBg.set(p,bgs[i]); });   // sfondo pieno delle diapositive
       Pages.markPageStarts();
-      State.active=0; Pages.mount(); Pages.reflow(); Stats.update(); History.snapshot(); Autosave.mark();
+      State.active=0; Pages.mount(); Pages.reflow(); await Pages.settle(); Stats.update(); History.snapshot(); Autosave.mark();
+      Zoom.refit();      // il nuovo formato (es. A3 orizzontale) puo' essere piu' largo del precedente: adatta lo zoom alla finestra
       const base=files[0].name.replace(/\.pdf$/i,'');
       $('#bb-doc-title').value=many?base+' (+'+(files.length-1)+')':base;
       const parts=[(many?files.length+' PDF, ':'')+pagesHtml.length+' pagine importate'];
@@ -2793,13 +3121,15 @@ const OCR = {
       const page1=await pdf.getPage(1);
       const vp1=page1.getViewport({scale:1});
       const det=PdfMedia.detectPageSize(vp1.width*PdfMedia.PT2MM, vp1.height*PdfMedia.PT2MM);
-      const {pagesHtml,margins,stats,det:det2,pageRefs}=await PdfMedia.processPages(pdf,det);
+      const {pagesHtml,margins,stats,det:det2,pageRefs,bgs}=await PdfMedia.processPages(pdf,det);
       const {textPages,ocrPages}=stats;
       PdfMedia.applyPageSize(det2); PdfMedia.applyMargins(margins);
       State.pages=[]; pagesHtml.forEach(h=>State.pages.push(Pages.createEl(h)));
       if(!State.pages.length)State.pages.push(Pages.createEl());
+      if(BB.PageBg&&bgs) State.pages.forEach((p,i)=>{ if(bgs[i]) BB.PageBg.set(p,bgs[i]); });   // sfondo pieno delle diapositive
       Pages.markPageStarts();
-      State.active=0; Pages.mount(); Pages.reflow(); Stats.update(); History.snapshot(); Autosave.mark();
+      State.active=0; Pages.mount(); Pages.reflow(); await Pages.settle(); Stats.update(); History.snapshot(); Autosave.mark();
+      Zoom.refit();
       $('#bb-doc-title').value=file.name.replace(/\.pdf$/i,'')+(ocrPages?' (OCR)':'');
       const parts=[pagesHtml.length+' pagine'];
       if(textPages) parts.push(textPages+' con testo diretto');
@@ -2820,24 +3150,28 @@ const OCR = {
 const ExportFile = {
   /** Prepara il documento per la stampa/PDF: tema chiaro (la carta è bianca), niente selezioni o
       barre fluttuanti. Ritorna la funzione che ripristina tutto. */
-  _printState(){
+  _printState(opts){
     const root=document.documentElement, prev=root.getAttribute('data-theme');
     DocSelect.exit(); Media.deselect(); Tables.hideToolbar();
     root.setAttribute('data-theme','light');
-    return ()=>{ if(prev===null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme',prev); };
+    // i bottoni servono a navigare nella presentazione: in un PDF non si possono premere. Si nascondono (restano al loro posto:
+    // il resto della pagina non si sposta) a meno che non si scelga di tenerli
+    const hideBtn=!(opts&&opts.buttons);
+    if(hideBtn) root.classList.add('bb-pdf-nobtn');
+    return ()=>{ if(prev===null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme',prev); root.classList.remove('bb-pdf-nobtn'); };
   },
   /** PDF con TESTO VERO (vettoriale, caratteri incorporati, selezionabile e ricercabile). Nell'app
       desktop si usa il motore di stampa di WebView2 e il file si salva direttamente; nel browser
       l'unico modo è il dialogo di stampa ("Salva come PDF"). */
-  async pdf(name){
+  async pdf(name,opts){
     const api=pywebviewBridge();
-    if(api && typeof api.print_to_pdf==='function') return this.pdfNative(name,api);
-    return this.pdfBrowser();
+    if(api && typeof api.print_to_pdf==='function') return this.pdfNative(name,api,opts);
+    return this.pdfBrowser(opts);
   },
-  async pdfNative(name,api){
+  async pdfNative(name,api,opts){
     const {w,h}=Pages.dims();
     showLoading('Creazione del PDF…','Testo vettoriale');
-    const restore=this._printState();
+    const restore=this._printState(opts);
     try{
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const res=JSON.parse(await api.print_to_pdf(SaveAs.fileName(name),w,h));
@@ -2846,16 +3180,16 @@ const ExportFile = {
     }catch(e){ console.error(e); toast('Errore creazione PDF: '+e.message,'err'); }
     finally{ restore(); hideLoading(); }
   },
-  pdfBrowser(){
+  pdfBrowser(opts){
     toast('Nella finestra di stampa scegli «Salva come PDF» come stampante','ok');
-    const restore=this._printState();
+    const restore=this._printState(opts);
     const done=()=>{ restore(); window.removeEventListener('afterprint',done); };
     window.addEventListener('afterprint',done);
     setTimeout(()=>window.print(),50);
   },
   /** PDF a immagini (una per pagina): solo per il browser, quando serve un file senza passare dal
       dialogo di stampa. Il testo NON è selezionabile e il file è molto più pesante. */
-  async pdfImage(name){
+  async pdfImage(name,opts){
     showLoading('Esportazione PDF…','Rendering pagine');
     try{
       await loadLib('jspdf'); await loadLib('html2canvas');
@@ -2865,6 +3199,7 @@ const ExportFile = {
       // la carta è sempre bianca: con il tema scuro attivo il PDF usciva quasi nero (testo chiaro su fondo scuro)
       const root=document.documentElement, prevTheme=root.getAttribute('data-theme');
       root.setAttribute('data-theme','light');
+      const hideBtn=!(opts&&opts.buttons); if(hideBtn) root.classList.add('bb-pdf-nobtn');
       const scaler=$('#bb-pages-scaler'), prevScale=scaler.style.transform; scaler.style.transform='none';
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       try{
@@ -2875,7 +3210,7 @@ const ExportFile = {
         if(i>0)pdf.addPage(State.pageSize.toLowerCase(),State.orient);
         pdf.addImage(img,'JPEG',0,0,w,h);
       }
-      } finally { scaler.style.transform=prevScale; if(prevTheme===null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme',prevTheme); }
+      } finally { root.classList.remove('bb-pdf-nobtn'); scaler.style.transform=prevScale; if(prevTheme===null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme',prevTheme); }
       const blob=pdf.output('blob');
       if(await download(blob,SaveAs.fileName(name)+'.pdf')) toast('PDF esportato','ok');
     }catch(e){ console.error(e); toast('Errore export PDF: '+e.message,'err'); }
@@ -2895,8 +3230,7 @@ const ExportFile = {
 
 /* ======================= SALVA COME (nome + formato) ======================= */
 // Pannello unico per tutte le esportazioni: sceglie nome file (2-140 caratteri)
-// e formato (PDF, DOCX, TXT, Markdown — l'HTML non è più supportato, né in
-// import né in export) invece di scaricare sempre con il titolo del
+// e formato (.blab e PDF — né DOCX né HTML sono più formati di esportazione) invece di scaricare sempre con il titolo del
 // documento e nell'unico formato del bottone premuto.
 const SaveAs = {
   formats:[
@@ -2925,10 +3259,16 @@ const SaveAs = {
       '<div class="bb-saveas-formats">'+this.list().map(f=>
         '<label class="bb-saveas-fmt"><input type="radio" name="bb-saveas-fmt" value="'+f.id+'"'+(f.id===(preselect||'blab')?' checked':'')+'>'+
         '<span><b>'+escapeHtml(f.label)+'</b><small>'+escapeHtml(f.desc)+'</small></span></label>'
-      ).join('')+'</div>';
+      ).join('')+'</div>'+
+      '<div id="bb-saveas-pdfopt" class="bb-hidden" style="margin-top:12px"><label class="bb-saveas-fmt" style="align-items:center"><input type="checkbox" id="bb-saveas-btns"'+(this.keepButtons()?' checked':'')+'>'+
+      '<span><b>Includi i bottoni nel PDF</b><small>In un PDF i bottoni non si possono premere: di solito conviene toglierli. Il resto della pagina resta dov\'è.</small></span></label></div>';
     Modal.open('Salva come…', body, ()=>this._confirm(), 'Salva', {wide:true});
     $('#bb-saveas-name').addEventListener('input',e=>{ e.target.style.borderColor=''; });
+    const sync=()=>{ const c=document.querySelector('input[name="bb-saveas-fmt"]:checked'), v=c?c.value:'blab'; $('#bb-saveas-pdfopt').classList.toggle('bb-hidden',!(v==='pdf'||v==='pdfimg')); };
+    document.querySelectorAll('input[name="bb-saveas-fmt"]').forEach(r=>r.addEventListener('change',sync)); sync();
   },
+  /** Scelta ricordata: includere i bottoni nei PDF (per default no). */
+  keepButtons(){ try{ return localStorage.getItem('bb-pdf-buttons')==='1'; }catch(e){ return false; } },
   _confirm(){
     const input=$('#bb-saveas-name');
     const name=input.value.trim();
@@ -2939,8 +3279,10 @@ const SaveAs = {
     }
     const checked=document.querySelector('input[name="bb-saveas-fmt"]:checked');
     const fmt=checked?checked.value:'blab';
-    if(fmt==='pdf')ExportFile.pdf(name);
-    else if(fmt==='pdfimg')ExportFile.pdfImage(name);
+    const bt=$('#bb-saveas-btns'), opts={buttons:!!(bt&&bt.checked)};
+    if(fmt==='pdf'||fmt==='pdfimg'){ try{ localStorage.setItem('bb-pdf-buttons',opts.buttons?'1':'0'); }catch(e){} }
+    if(fmt==='pdf')ExportFile.pdf(name,opts);
+    else if(fmt==='pdfimg')ExportFile.pdfImage(name,opts);
     else if(typeof ExportFile[fmt]==='function')ExportFile[fmt](name);
     else if(fmt==='blab')ExportFile.blab(name);
     return true;
@@ -3016,11 +3358,13 @@ const Find = {
 
 /* ======================= ZOOM / THEME ======================= */
 const Zoom = {
-  v:100, mode:'auto', MIN:50, MAX:200, AUTO_MIN:70, AUTO_MAX:150, _raf:0,
+  v:100, mode:'auto', MIN:50, MAX:200, AUTO_MIN:40, AUTO_MAX:150, _raf:0,
   /** Applica il fattore di scala (non cambia la modalita'). */
   _apply(v){ this.v=Math.max(this.MIN,Math.min(this.MAX,Math.round(v))); const s=this.v/100;
     $('#bb-pages-scaler').style.transform='scale('+s+')';
-    $('#bb-zoom').value=this.v; $('#bb-zoom-val').textContent=this.v+'%'; $('#bb-status-zoom').textContent=this.v+'%'; },
+    $('#bb-zoom').value=this.v; $('#bb-zoom-val').textContent=this.v+'%'; $('#bb-status-zoom').textContent=this.v+'%';
+    this._layout();
+    if(typeof Media!=='undefined'&&Media.selected){ Media._positionToolbar(); Media._updateHandles(); } },
   /** Zoom scelto dall'utente (cursore, +/-, Reset): resta com'e' finche' non si preme «Adatta». */
   set(v){ this.mode='manual'; this._save(); this._apply(v); },
   /** Adatta la pagina alla larghezza della finestra: a schermo intero la pagina si ingrandisce (fino al 150%)
@@ -3034,14 +3378,28 @@ const Zoom = {
     const z=Math.max(this.AUTO_MIN,Math.min(this.AUTO_MAX,Math.floor(avail/w*100)));
     if(z!==this.v) this._apply(z);
   },
-  _schedule(){ if(this._raf) return; this._raf=requestAnimationFrame(()=>{ this._raf=0; Zoom.refit(); }); },
+  /** Spazio occupato dal documento ingrandito o ridotto: centrato se sta nella finestra, altrimenti scorrevole da bordo a bordo,
+      e alto quanto serve (niente pagine «vuote» da scorrere dopo l'ultima). */
+  _layout(){
+    const sc=$('#bb-pages-scaler'), area=$('#bb-editor-area'); if(!sc||!area) return;
+    const s=this.v/100, w=sc.offsetWidth, h=sc.offsetHeight; if(!w) return;
+    const cs=getComputedStyle(area), avail=area.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+    const ml=Math.max(0,Math.round((avail-w*s)/2)), mr=Math.round((s-1)*w), mb=Math.round((s-1)*h);
+    if(sc.style.marginLeft!==ml+'px') sc.style.marginLeft=ml+'px';
+    if(sc.style.marginRight!==mr+'px') sc.style.marginRight=mr+'px';
+    if(sc.style.marginBottom!==mb+'px') sc.style.marginBottom=mb+'px';
+  },
+  _schedule(){ if(this._raf) return; this._raf=requestAnimationFrame(()=>{ this._raf=0; Zoom.refit(); Zoom._layout(); }); },
+  /** Cambia la dimensione del documento (pagine aggiunte, formato diverso): si aggiorna solo lo spazio compensato, non lo zoom. */
+  _scheduleLayout(){ if(this._raf2) return; this._raf2=requestAnimationFrame(()=>{ this._raf2=0; Zoom._layout(); }); },
   _save(){ try{ localStorage.setItem('blabla.zoom',this.mode==='auto'?'auto':String(this.v)); }catch(e){} },
   load(){ try{ const z=localStorage.getItem('blabla.zoom'); if(z&&z!=='auto'&&isFinite(+z)){ this.mode='manual'; this._apply(+z); return; } }catch(e){} this.mode='auto'; this._apply(100); },
   init(){
     this.load();
     const area=$('#bb-editor-area');
-    if(area&&typeof ResizeObserver!=='undefined') new ResizeObserver(()=>Zoom._schedule()).observe(area);
+    if(area&&typeof ResizeObserver!=='undefined'){ new ResizeObserver(()=>Zoom._schedule()).observe(area); const sc=$('#bb-pages-scaler'); if(sc) new ResizeObserver(()=>Zoom._scheduleLayout()).observe(sc); }
     window.addEventListener('resize',()=>Zoom._schedule());
+    window.addEventListener('resize',()=>{ if(Media.selected){ Media._positionToolbar(); Media._updateHandles(); } });
     this.refit();
   },
   in(){ this.set(this.v+10); }, out(){ this.set(this.v-10); }, reset(){ this.set(100); }
@@ -3610,10 +3968,17 @@ const DocSelect = {
 function bindLayout(){
   const sync=(a,b)=>{ const A=$(a),B=$(b); if(A&&B){ A.addEventListener('change',()=>{B.value=A.value;}); B.addEventListener('change',()=>{A.value=B.value;}); } };
   sync('#bb-pagesize','#bb-side-pagesize');
-  ['#bb-pagesize','#bb-side-pagesize'].forEach(id=>$(id).addEventListener('change',e=>{ State.pageSize=e.target.value; $('#bb-pagesize').value=State.pageSize; $('#bb-side-pagesize').value=State.pageSize; Pages.restyleAll(); Autosave.mark(); }));
-  $('#bb-orient').addEventListener('change',e=>{ State.orient=e.target.value; Pages.restyleAll(); Autosave.mark(); });
+  ['#bb-pagesize','#bb-side-pagesize'].forEach(id=>$(id).addEventListener('change',e=>{ State.pageSize=e.target.value; $('#bb-pagesize').value=State.pageSize; $('#bb-side-pagesize').value=State.pageSize; Pages.fitMargins(); Pages.restyleAll(); Autosave.mark(); }));
+  $('#bb-orient').addEventListener('change',e=>{ State.orient=e.target.value; Pages.fitMargins(); Pages.restyleAll(); Autosave.mark(); });
   const m=[['top','#bb-m-top','#bb-side-mtop'],['bottom','#bb-m-bottom','#bb-side-mbottom'],['left','#bb-m-left','#bb-side-mleft'],['right','#bb-m-right','#bb-side-mright']];
-  m.forEach(([key,a,b])=>{ const upd=v=>{ State.margins[key]=+v||0; $(a).value=$(b).value=State.margins[key]; Pages.restyleAll(); Autosave.mark(); };
+  const OPP={top:'bottom',bottom:'top',left:'right',right:'left'};
+  m.forEach(([key,a,b])=>{ const upd=v=>{
+      // 0–60 mm e almeno 40 mm di spazio per il testo: oltre, il contenuto usciva dal foglio
+      const {w,h}=Pages.dims(), dim=(key==='left'||key==='right')?w:h;
+      let n=+v; if(!isFinite(n)||n<0) n=0;
+      const max=Math.max(0,Math.min(60,dim-Pages.MIN_BODY_MM-(+State.margins[OPP[key]]||0)));
+      if(n>max){ n=max; toast('Margine limitato a '+max+' mm: devono restare almeno '+Pages.MIN_BODY_MM+' mm per il testo','warn'); }
+      State.margins[key]=n; $(a).value=$(b).value=n; Pages.restyleAll(); Autosave.mark(); };
     $(a).addEventListener('input',e=>upd(e.target.value)); $(b).addEventListener('input',e=>upd(e.target.value)); });
 }
 
@@ -3709,7 +4074,6 @@ function wire(){
   // insert
   $('#bb-ins-image').addEventListener('click',()=>$('#bb-file-img').click());
   $('#bb-file-img').addEventListener('change',e=>{ if(e.target.files[0])Media.insertFile(e.target.files[0]); e.target.value=''; });
-  $('#bb-ins-hr').addEventListener('click',()=>Format.exec('insertHorizontalRule'));
   $('#bb-ins-pdf').addEventListener('click',()=>$('#bb-file-open').click());
   $('#bb-ins-pagebreak').addEventListener('click',()=>{ restoreEditorSelection(); Pages.breakAtCaret(); });
 
@@ -3788,7 +4152,7 @@ function wire(){
   document.addEventListener('keydown',e=>{
     const mod=e.ctrlKey||e.metaKey, k=(e.key||'').toLowerCase();
     const ae=document.activeElement, inEditor=!!(ae && ae.closest && ae.closest('.bb-page-content'));
-    if(mod && k==='a' && inEditor && !$('#bb-modal-back').classList.contains('open')){ e.preventDefault(); DocSelect.enter(); return; }
+    if(mod && k==='a' && inEditor && !ae.closest('.bb-mn-tx[contenteditable="true"]') && !$('#bb-modal-back').classList.contains('open')){ e.preventDefault(); DocSelect.enter(); return; }
     if(!DocSelect.active) return;
     if(mod && (k==='c'||k==='x')) return;                       // li gestiscono gli eventi copy/cut
     if(mod && k==='v'){ DocSelect.removeSelected(); return; }     // l'incolla sostituisce la selezione
@@ -3801,7 +4165,8 @@ function wire(){
   document.addEventListener('mousedown',e=>{
     if(e.button!==0) return;                                    // il tasto destro mantiene la selezione (menu Copia/Taglia)
     const keepUi=e.target.closest('#bb-ribbon,#bb-menubar,#bb-edit-ctx');
-    const inContent=e.target.closest('.bb-page-content');
+    // trascinare un'immagine o un bottone (anche su un'altra pagina) non deve mai selezionare il testo tra le pagine
+    const inContent=e.target.closest('.bb-page-content') && !Media.objAt(e) && !e.target.closest('.bb-medge-hit,.bb-mn-sym');
     if(inContent && e.shiftKey){                                // Maiusc+clic: estende la selezione fino a questa pagina
       const anchor=(DocSelect._drag&&DocSelect._drag.anchor)||DocSelect.lastCaret;
       if(anchor){
@@ -3822,6 +4187,24 @@ function wire(){
     if(e.type==='cut') DocSelect.removeSelected();
   };
   document.addEventListener('copy',docClip); document.addEventListener('cut',docClip);
+
+  // oggetto selezionato (immagine o bottone): frecce = sposta di 1 px (Maiusc 10 px), Canc = elimina, Esc = deseleziona
+  document.addEventListener('keydown',e=>{
+    if(!Media.selected || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if($('#bb-modal-back').classList.contains('open')) return;
+    const t=e.target; if(t && t.closest && t.closest('input,textarea,select,[contenteditable="true"]:not(.bb-page-content)')) return;
+    if(document.body.classList.contains('bb-presenting')) return;
+    // l'oggetto deve vedersi: scorso fuori dalla vista, Canc o le frecce non devono toccarlo di nascosto
+    const ar=$('#bb-editor-area').getBoundingClientRect(), orr=Media.selected.getBoundingClientRect();
+    if(orr.bottom<ar.top||orr.top>ar.bottom||orr.right<ar.left||orr.left>ar.right) return;
+    const st=e.shiftKey?10:1, k=e.key;
+    if(k==='ArrowLeft'){ if(Media.nudge(-st,0)) e.preventDefault(); }
+    else if(k==='ArrowRight'){ if(Media.nudge(st,0)) e.preventDefault(); }
+    else if(k==='ArrowUp'){ if(Media.nudge(0,-st)) e.preventDefault(); }
+    else if(k==='ArrowDown'){ if(Media.nudge(0,st)) e.preventDefault(); }
+    else if(k==='Delete'||k==='Backspace'){ e.preventDefault(); Media.remove(); }
+    else if(k==='Escape'){ Media.deselect(); }
+  },true);
 
   // global keyboard
   document.addEventListener('keydown',e=>{
@@ -3860,7 +4243,10 @@ function wire(){
     }).catch(()=>toast('Permesso incolla negato','err')); } });
 
   // reposition floating toolbars on scroll
-  area.addEventListener('scroll',()=>{ Tables.hideToolbar(); Media.deselect(); });
+  // scorrendo, barra e maniglie dell'oggetto selezionato lo seguono (si nascondono se esce dalla vista): prima l'oggetto
+  // veniva deselezionato, e trascinarlo oltre il bordo (scorrimento automatico) lo faceva "cadere" a metà spostamento
+  let scrollRaf=0;
+  area.addEventListener('scroll',()=>{ Tables.hideToolbar(); if(Media.selected&&!scrollRaf) scrollRaf=requestAnimationFrame(()=>{ scrollRaf=0; Media._positionToolbar(); Media._updateHandles(); }); });
   window.addEventListener('beforeunload',e=>{ if(State.dirty){ Autosave.save(); } });
 }
 
@@ -3887,6 +4273,8 @@ async function init(){
   Theme.load();
   FontCreatorBridge.init();
   await CustomFonts.init();
+  // aprendo un altro documento il menu torna a seguire il testo (non quando si riordinano pagine o foto)
+  BB.on('beforeReplace',lbl=>{ if(!/riordinare|foto/i.test(String(lbl))) Format.chosenFont=null; });
   BB.emit('init');
 
   if(!await Autosave.loadAsync()){
@@ -3912,12 +4300,18 @@ else init();
 <script src="modules/ui.js"></script>
 <script src="modules/header-footer.js"></script>
 <script src="modules/notes.js"></script>
-<script src="modules/export-docx.js"></script>
 <script src="modules/versions.js"></script>
 <script src="modules/styles.js"></script>
 <script src="modules/templates.js"></script>
 <script src="modules/language.js"></script>
 <script src="modules/images.js"></script>
+<script src="modules/buttons.js"></script>
+<script src="modules/button-ui.js"></script>
+<script src="modules/present.js"></script>
+<script src="modules/photo-pages.js"></script>
+<script src="modules/reorder-pages.js"></script>
+<script src="modules/page-bg.js"></script>
+<script src="modules/maps.js"></script>
 <script src="modules/pdf-review.js"></script>
 <script src="modules/update.js"></script>
 <script src="modules/i18n-en.js"></script>

@@ -170,6 +170,19 @@ class Api:
             return True
         return False
 
+    def set_fullscreen(self, on):
+        """Presentazione: porta la finestra a schermo intero (on=True) o la ripristina (on=False)."""
+        try:
+            import webview
+            win = webview.windows[0]
+            want = bool(on)
+            if want != getattr(self, "_fullscreen", False):
+                win.toggle_fullscreen()
+                self._fullscreen = want
+            return True
+        except Exception:  # noqa: BLE001 - senza schermo intero la presentazione riempie comunque la finestra
+            return False
+
     def print_to_pdf(self, suggested_name, width_mm, height_mm, path=None):
         """Ritorna una stringa JSON: {ok, path} oppure {ok:false, cancelled|error}. `path` serve solo
         ai test automatici: se manca si apre il normale dialogo "Salva con nome"."""

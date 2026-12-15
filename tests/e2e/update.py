@@ -24,6 +24,7 @@ with sync_playwright() as p:
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)[:300]))
     state = {"tag": "v9.0.0", "calls": 0, "fail": False}
+    pg.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>false})")   # qui il controllo automatico deve partire
 
     def handler(route):
         state["calls"] += 1

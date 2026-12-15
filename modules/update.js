@@ -72,6 +72,8 @@ BB.on('init',()=>{
   anchor.after(btn); btn.addEventListener('click',()=>show(null));
 });
 BB.on('ready',()=>{
+  // niente controllo automatico quando il browser e' pilotato dai test (non si martella GitHub)
+  if(navigator.webdriver) return;
   if(!cfg.enabled || !/^https?:$/.test(location.protocol) || navigator.onLine===false) return;
   if(Date.now()-cfg.last<DAY) return;
   setTimeout(()=>run(false),6000);               // dopo che l'app si è assestata

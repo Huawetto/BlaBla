@@ -82,8 +82,14 @@ const Raster={
   gray(canvas){
     const w=canvas.width,h=canvas.height;
     const d=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
-    const n=w*h, gray=new Uint8Array(n), hist=new Uint32Array(256);
-    for(let i=0,p=0;p<n;i+=4,p++){ const g=(d[i]*77+d[i+1]*151+d[i+2]*28)>>8; gray[p]=g; hist[g]++; }
+    const n=w*h, gray=new Uint8Array(n);
+    for(let i=0,p=0;p<n;i+=4,p++) gray[p]=(d[i]*77+d[i+1]*151+d[i+2]*28)>>8;
+    return this._finish(w,h,gray);
+  },
+  /** Soglia (Otsu) e livello dello sfondo di un'immagine in grigi. */
+  _finish(w,h,gray){
+    const n=w*h, hist=new Uint32Array(256);
+    for(let p=0;p<n;p++) hist[gray[p]]++;
     let sum=0; for(let t=0;t<256;t++) sum+=t*hist[t];
     let sumB=0,wB=0,best=-1,thr=128;
     for(let t=0;t<256;t++){
@@ -93,6 +99,35 @@ const Raster={
     }
     let bg=255, bestN=-1; for(let t=thr;t<256;t++) if(hist[t]>bestN){ bestN=hist[t]; bg=t; }
     return {w,h,gray,thr:U.clamp(thr,100,200),bg};
+  },
+  /** Livella lo sfondo: testo su un fondo colorato o sfumato (grigio medio, che cambia da un punto all'altro) non si separa con una
+      soglia unica. Si stima il livello locale dello sfondo (percentile alto per blocchi, interpolato) e si divide: il fondo torna
+      bianco, il testo resta scuro. Non fa nulla su una pagina chiara e uniforme (scansioni normali) ne' sulle zone scure. Ritorna true se e' intervenuto. */
+  flatten(g){
+    const {w,h,gray}=g; if(w<64||h<64) return false;
+    const B=Math.max(32,Math.round(Math.min(w,h)/22)), nx=Math.ceil(w/B), ny=Math.ceil(h/B);
+    const lev=new Float32Array(nx*ny);
+    const hist=new Uint16Array(256);
+    for(let by=0;by<ny;by++) for(let bx=0;bx<nx;bx++){
+      hist.fill(0); let n=0;
+      const x1=Math.min(w,(bx+1)*B), y1=Math.min(h,(by+1)*B);
+      for(let y=by*B;y<y1;y+=2){ const r=y*w; for(let x=bx*B;x<x1;x+=2){ hist[gray[r+x]]++; n++; } }
+      let acc=0, t=255; const goal=n*0.15; for(;t>0;t--){ acc+=hist[t]; if(acc>=goal) break; }
+      lev[by*nx+bx]=t;
+    }
+    let mn=255,mx=0,sum=0; for(const v of lev){ if(v<mn) mn=v; if(v>mx) mx=v; sum+=v; }
+    if(mn>=232 || (mx-mn<14 && sum/lev.length>=225)) return false;     // pagina chiara e uniforme
+    if(sum/lev.length<80) return false;                                // fondo scuro: testo chiaro, un'altra storia
+    const L=(bx,by)=>{ bx=Math.max(0,Math.min(nx-1,bx)); by=Math.max(0,Math.min(ny-1,by)); const v=lev[by*nx+bx]; return v<90?255:v; };
+    for(let y=0;y<h;y++){
+      const fy=(y+0.5)/B-0.5, y0=Math.floor(fy), ty=fy-y0, r=y*w;
+      for(let x=0;x<w;x++){
+        const fx=(x+0.5)/B-0.5, x0=Math.floor(fx), tx=fx-x0;
+        const bgv=(L(x0,y0)*(1-tx)+L(x0+1,y0)*tx)*(1-ty)+(L(x0,y0+1)*(1-tx)+L(x0+1,y0+1)*tx)*ty;
+        const v=gray[r+x]*255/bgv; gray[r+x]=v>255?255:v;
+      }
+    }
+    const f=this._finish(w,h,gray); g.thr=f.thr; g.bg=f.bg; return true;
   },
   /** Punti d'inchiostro campionati (al più ~300k) per le stime di inclinazione. */
   _inkPoints(g){
@@ -414,7 +449,7 @@ const Vector={
     const OPS=root.pdfjsLib.OPS, Util=root.pdfjsLib.Util;
     const out={W,H,h:[],v:[],fills:[],images:[],complex:0,items:null};
     let ol; try{ ol=await page.getOperatorList(); }catch(e){ return out; }
-    let ctm=[1,0,0,1,0,0], lw=1, fillRgb=null; const stack=[];
+    let ctm=[1,0,0,1,0,0], lw=1, fillRgb=null, clipR=null; const stack=[];
     let path=[];  // sottotracciati: {pts:[[x,y]..], rect:bool, closed:bool}
     const tp=(x,y)=>{ const p=Util.applyTransform([x,y],ctm); const q=vp.convertToViewportPoint(p[0],p[1]); return [q[0],q[1]]; };
     const sc=()=>Math.sqrt(Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]))||1;
@@ -450,11 +485,22 @@ const Vector={
     for(let i=0;i<ol.fnArray.length;i++){
       const fn=ol.fnArray[i], a=ol.argsArray[i];
       switch(fn){
-        case OPS.save: stack.push({ctm,lw,fillRgb}); break;
-        case OPS.restore: { const s=stack.pop(); if(s){ ctm=s.ctm; lw=s.lw; fillRgb=s.fillRgb; } break; }
+        case OPS.save: stack.push({ctm,lw,fillRgb,clipR}); break;
+        case OPS.restore: { const s=stack.pop(); if(s){ ctm=s.ctm; lw=s.lw; fillRgb=s.fillRgb; clipR=s.clipR; } break; }
         case OPS.transform: ctm=Util.transform(ctm,a); break;
-        case OPS.paintFormXObjectBegin: stack.push({ctm,lw,fillRgb}); if(a&&a[0]) ctm=Util.transform(ctm,a[0]); break;
-        case OPS.paintFormXObjectEnd: { const s=stack.pop(); if(s){ ctm=s.ctm; lw=s.lw; fillRgb=s.fillRgb; } break; }
+        case OPS.paintFormXObjectBegin: stack.push({ctm,lw,fillRgb,clipR}); if(a&&a[0]) ctm=Util.transform(ctm,a[0]); break;
+        case OPS.paintFormXObjectEnd: { const s=stack.pop(); if(s){ ctm=s.ctm; lw=s.lw; fillRgb=s.fillRgb; clipR=s.clipR; } break; }
+        // tracciato di ritaglio: un'immagine più grande della sua "finestra" (foto ritagliata in un riquadro) mostra solo
+        // la parte dentro; senza questo il suo rettangolo coprirebbe anche ciò che sta accanto (il titolo, le decorazioni)
+        case OPS.clip: case OPS.eoClip: {
+          const ps=[]; path.forEach(sp=>sp.pts.forEach(q=>ps.push(q)));
+          if(ps.length>=3){
+            const xs=ps.map(q=>q[0]), ys=ps.map(q=>q[1]);
+            const c={x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};
+            clipR=clipR?{x0:Math.max(clipR.x0,c.x0),y0:Math.max(clipR.y0,c.y0),x1:Math.min(clipR.x1,c.x1),y1:Math.min(clipR.y1,c.y1)}:c;
+          }
+          break;
+        }
         case OPS.setLineWidth: lw=a[0]; break;
         case OPS.setFillRGBColor: fillRgb=[a[0],a[1],a[2]]; break;
         case OPS.constructPath: {
@@ -482,6 +528,7 @@ const Vector={
           const cs=[[0,0],[1,0],[0,1],[1,1]].map(([x,y])=>tp(x,y));
           const xs=cs.map(c=>c[0]), ys=cs.map(c=>c[1]);
           const r={x0:Math.max(0,Math.min(...xs)),y0:Math.max(0,Math.min(...ys)),x1:Math.min(W,Math.max(...xs)),y1:Math.min(H,Math.max(...ys))};
+          if(clipR){ r.x0=Math.max(r.x0,clipR.x0); r.y0=Math.max(r.y0,clipR.y0); r.x1=Math.min(r.x1,clipR.x1); r.y1=Math.min(r.y1,clipR.y1); }
           if(r.x1-r.x0>=8 && r.y1-r.y0>=8) out.images.push(r);
           break;
         }
@@ -495,21 +542,38 @@ const Vector={
    TESTO: item -> righe -> segmenti
    =========================================================================== */
 const FONT_BOLD=/bold|black|heavy|semibold|demi|\bBd\b/i, FONT_ITAL=/italic|oblique|\bIt\b|ital$/i;
+/* Font del PDF -> font simile tra quelli inclusi in BlaBla (cartella fonts/): stesso nome se c'è, altrimenti un
+   sostituto dall'aspetto vicino. Senza corrispondenza si lascia il font predefinito del documento. */
+const FONT_ALIAS={dmserifdisplay:{f:'Playfair Display',b:true},questrial:{f:'Quicksand'}};
+const FONT_STYLE_TAIL=/[-,_ ]?(regular|bold|italic|oblique|semibold|medium|light|black|heavy|thin|extrabold|extralight|demi|book|roman|mt|ps|std|pro|normal)$/i;
+function famKey(raw){
+  let n=String(raw||'').replace(/^[A-Z]{6}\+/,'').replace(/\.(ttf|otf|woff2?|ttc)$/i,'');
+  for(let k=0;k<4;k++){ const m=n.replace(FONT_STYLE_TAIL,''); if(m===n||!m) break; n=m; }
+  return n.toLowerCase().replace(/[^a-z0-9]/g,'');
+}
+let _famIdx=null;
+function pdfFamily(raw){
+  if(!raw) return null;
+  if(!_famIdx){ _famIdx={}; (Array.isArray(root.BB_FONTS)?root.BB_FONTS:[]).forEach(f=>{ const m=/\.(ttf|otf|woff2?|ttc)$/i.exec(f); if(m){ const fam=f.slice(0,m.index).trim(); _famIdx[famKey(fam)]=fam; } }); }
+  const k=famKey(raw); if(!k) return null;
+  if(_famIdx[k]) return {f:_famIdx[k]};
+  const a=FONT_ALIAS[k]; return a&&_famIdx[famKey(a.f)]?{f:_famIdx[famKey(a.f)],b:!!a.b}:null;
+}
 
 function itemsFromPdfjs(tc,page,vp){
   const out=[];
   const fontInfo={};
   const info=name=>{
     if(name in fontInfo) return fontInfo[name];
-    let b=false,i=false;
+    let b=false,i=false,fam='';
     try{
       if(page.commonObjs.has(name)){
         const f=page.commonObjs.get(name);
         const n=(f&&f.name)||'';
-        b=!!(f&&f.bold)||FONT_BOLD.test(n); i=!!(f&&f.italic)||FONT_ITAL.test(n);
+        b=!!(f&&f.bold)||FONT_BOLD.test(n); i=!!(f&&f.italic)||FONT_ITAL.test(n); const pf=pdfFamily(n); if(pf){ fam=pf.f; if(pf.b) b=true; }
       }
     }catch(e){}
-    return (fontInfo[name]={b,i});
+    return (fontInfo[name]={b,i,fam});
   };
   out.dropped=0;
   tc.items.forEach(it=>{
@@ -521,7 +585,7 @@ function itemsFromPdfjs(tc,page,vp){
     const size=Math.hypot(t[2],t[3])||it.height||10, base=t[5];
     const wpt=(it.width||0)*vp.scale;
     const fi=info(it.fontName);
-    out.push({s:it.str,x0:t[4],x1:t[4]+wpt,y0:base-size*0.8,y1:base+size*0.2,size,base,bold:fi.b,italic:fi.i});
+    out.push({s:it.str,x0:t[4],x1:t[4]+wpt,y0:base-size*0.8,y1:base+size*0.2,size,base,bold:fi.b,italic:fi.i,fam:fi.fam});
   });
   return out;
 }
@@ -569,9 +633,10 @@ function flagsHtml(items,gapOf){
     // parola letta dall'OCR con poca sicurezza: si evidenzia per farla ricontrollare
     const low=(it.ocr && typeof it.conf==='number' && it.conf<LOW_CONF && /[A-Za-zÀ-ÿ0-9]/.test(it.s))?Math.round(it.conf):0;
     const last=runs[runs.length-1];
-    if(last && last.b===it.bold && last.i===it.italic && last.low===low) last.t+=t; else runs.push({t,b:it.bold,i:it.italic,low});
+    const fam=it.fam||'';
+    if(last && last.b===it.bold && last.i===it.italic && last.low===low && last.fam===fam) last.t+=t; else runs.push({t,b:it.bold,i:it.italic,low,fam});
   });
-  return runs.map(r=>{ let t=r.t; if(r.low) t='<span class="bb-lowconf" data-bb-conf="'+r.low+'">'+t+'</span>'; if(r.i) t='<i>'+t+'</i>'; if(r.b) t='<b>'+t+'</b>'; return t; }).join('');
+  return runs.map(r=>{ let t=r.t; if(r.fam) t='<span style="font-family:\''+r.fam+'\'">'+t+'</span>'; if(r.low) t='<span class="bb-lowconf" data-bb-conf="'+r.low+'">'+t+'</span>'; if(r.i) t='<i>'+t+'</i>'; if(r.b) t='<b>'+t+'</b>'; return t; }).join('');
 }
 function boldRatio(items){ let b=0,n=0; items.forEach(i=>{ const l=i.s.length; n+=l; if(i.bold) b+=l; }); return n?b/n:0; }
 
@@ -883,8 +948,9 @@ function mergeSameLine(ordered){
   }
   return out;
 }
-function buildParas(ordered){
-  ordered=mergeSameLine(ordered);
+function buildParas(ordered,slide){
+  // diapositiva: i blocchi sulla stessa riga ma lontani (colonne, etichetta + descrizione) restano separati, ognuno alla sua posizione
+  if(!slide) ordered=mergeSameLine(ordered);
   const blocks=[]; let P=null;
   const flush=()=>{ if(P){ blocks.push(finishPara(P)); P=null; } };
   const canJoin=(P,s,al)=>{
@@ -898,6 +964,7 @@ function buildParas(ordered){
     const ref=P.lines.length>1?P.lines[1].x0:first.x0;
     if(P.lines.length===1){
       if(s.x0-first.x0>0.7*sz) return false;       // la nuova riga rientra: nuovo paragrafo
+      if(slide && Math.abs(s.x0-first.x0)>1.5*sz) return false;      // altra colonna
     } else if(Math.abs(s.x0-ref)>0.7*sz) return false;
     return true;
   };
@@ -919,7 +986,7 @@ function finishPara(P){
   const bb=U.bbox(L);
   return {type:'para',html,parts:L.length===1?L[0].parts:null,size,bold,align:P.align,col:P.col,nLines:L.length,pitch:diffs.length?U.med(diffs):null,
     base0:L[0].base,firstX0:L[0].x0,bodyX0:L.length>1?U.med(L.slice(1).map(l=>l.x0)):L[0].x0,
-    x0:bb.x0,y0:L[0].y0,x1:bb.x1,y1:L[L.length-1].y1,chars:L.reduce((n,l)=>n+l.text.length,0)};
+    sumW:L.reduce((n,l)=>n+(l.x1-l.x0),0),x0:bb.x0,y0:L[0].y0,x1:bb.x1,y1:L[L.length-1].y1,chars:L.reduce((n,l)=>n+l.text.length,0)};
 }
 
 /* ===========================================================================
@@ -1047,7 +1114,7 @@ function shrinkStretch(src,f){
   for(let i=0;i<d.length;i+=4){ const v=Math.max(0,Math.min(255,Math.round((d[i]-mn)/span*255))); d[i]=d[i+1]=d[i+2]=v; }
   ux.putImageData(id,0,0); return u;
 }
-function cropCanvas(src,r,scale,maxSide,mask){
+function cropCanvas(src,r,scale,maxSide,mask,maskColor){
   const sx=Math.max(0,Math.floor(r.x0*scale)), sy=Math.max(0,Math.floor(r.y0*scale));
   const sw=Math.min(src.width-sx,Math.ceil((r.x1-r.x0)*scale)), sh=Math.min(src.height-sy,Math.ceil((r.y1-r.y0)*scale));
   if(sw<2||sh<2) return null;
@@ -1056,13 +1123,23 @@ function cropCanvas(src,r,scale,maxSide,mask){
   const cx=c.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,c.width,c.height);
   cx.drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);
   if(mask&&mask.length){
-    cx.fillStyle='#fff';
+    cx.fillStyle=maskColor||'#fff';
     mask.forEach(m=>{
       const x=(m.x0*scale-sx)*k, y=(m.y0*scale-sy)*k, w=(m.x1-m.x0)*scale*k, h=(m.y1-m.y0)*scale*k;
       if(x+w>0&&y+h>0&&x<c.width&&y<c.height) cx.fillRect(x-1,y-1,w+2,h+2);
     });
   }
   return c;
+}
+/** Rende trasparenti i pixel uguali al colore di sfondo della diapositiva (con un bordo morbido): una decorazione ritagliata
+    (spirali, frecce, puntini) non porta con sé un riquadro del colore originale, e cambiando lo sfondo della pagina si vede bene. */
+function keyOut(cv,bg){
+  const cx=cv.getContext('2d'), im=cx.getImageData(0,0,cv.width,cv.height), d=im.data, tol=9, soft=30;
+  for(let i=0;i<d.length;i+=4){
+    const dist=Math.max(Math.abs(d[i]-bg[0]),Math.abs(d[i+1]-bg[1]),Math.abs(d[i+2]-bg[2]));
+    if(dist<=tol) d[i+3]=0; else if(dist<tol+soft) d[i+3]=Math.round(255*(dist-tol)/soft);
+  }
+  cx.putImageData(im,0,0);
 }
 function sampleBg(src,cell,scale){
   // colore medio dei pixel chiari (sfondo) dentro la cella
@@ -1294,6 +1371,344 @@ const Score={
   }
 };
 
+/** Colore di fondo della pagina (una diapositiva ha di solito uno sfondo pieno): campione dai bordi della pagina
+    disegnata, o un riempimento grande quanto la pagina. Bianco/quasi bianco = nessuno sfondo. */
+function pageBackground(canvas,fills,W,H){
+  let rgb=null;
+  if(canvas){
+    const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d',{willReadFrequently:true}), pts=[], d=4;
+    [[d,d],[w-d-1,d],[d,h-d-1],[w-d-1,h-d-1],[w>>1,d],[w>>1,h-d-1],[d,h>>1],[w-d-1,h>>1]].forEach(([x,y])=>{ const px=ctx.getImageData(x,y,1,1).data; pts.push([px[0],px[1],px[2]]); });
+    const med=[0,1,2].map(c=>pts.map(p=>p[c]).sort((a,b)=>a-b)[4]);
+    const ok=pts.filter(p=>Math.abs(p[0]-med[0])<=8&&Math.abs(p[1]-med[1])<=8&&Math.abs(p[2]-med[2])<=8).length;
+    if(ok>=6) rgb=med;
+  } else if(fills){
+    const f=fills.filter(f=>(f.x1-f.x0)*(f.y1-f.y0)>=0.95*W*H).pop(); if(f&&f.rgb) rgb=f.rgb;
+  }
+  return rgb&&!(rgb[0]>=246&&rgb[1]>=246&&rgb[2]>=246)?rgb:null;
+}
+
+/* ===========================================================================
+   SFONDO CON SFUMATURA
+   Una pagina con sfondo sfumato (diapositive, pagine colorate) non ha un colore solo: si campiona il disegno su una griglia
+   rada, si cerca una sfumatura lineare (2 o 3 colori, con angolo) che spieghi la maggior parte dei campioni e si scartano
+   quelli «sporchi» (testo, figure). Il modello serve per due cose: impostare lo sfondo della pagina in BlaBla e ritagliare
+   le figure senza portarsi dietro un riquadro del colore dello sfondo.
+   =========================================================================== */
+function solve3(A,b){
+  const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const D=det(A); if(Math.abs(D)<1e-9) return null;
+  return [0,1,2].map(c=>det(A.map((r,i)=>r.map((v,j)=>j===c?b[i]:v)))/D);
+}
+const hex2=v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0');
+/** Modello dello sfondo disegnato in `canvas`: {stops:[{c:'#rrggbb',a:100}], r:angolo CSS, eval(x,y)->[r,g,b]} o null. */
+function fitBackground(canvas){
+  const W=canvas.width,H=canvas.height; if(W<60||H<60) return null;
+  const gw=44, gh=Math.max(8,Math.round(gw*H/W));
+  const sc=document.createElement('canvas'); sc.width=gw; sc.height=gh;
+  const cx=sc.getContext('2d',{willReadFrequently:true}); cx.imageSmoothingQuality='high'; cx.drawImage(canvas,0,0,gw,gh);
+  let d; try{ d=cx.getImageData(0,0,gw,gh).data; }catch(e){ return null; }
+  const P=[]; for(let y=0;y<gh;y++) for(let x=0;x<gw;x++){ const i=(y*gw+x)*4; P.push({X:(x+.5)/gw*W,Y:(y+.5)/gh*H,c:[d[i],d[i+1],d[i+2]]}); }
+  // 1. piano per canale con scarto iterativo dei campioni lontani
+  let inl=P.slice(), planes=null;
+  for(let it=0;it<5;it++){
+    if(inl.length<P.length*0.4) return null;
+    const A=[[0,0,0],[0,0,0],[0,0,0]], B=[[0,0,0],[0,0,0],[0,0,0]];
+    inl.forEach(p=>{ const v=[p.X/W,p.Y/H,1]; for(let r=0;r<3;r++) for(let c=0;c<3;c++) A[r][c]+=v[r]*v[c]; for(let ch=0;ch<3;ch++) for(let r=0;r<3;r++) B[ch][r]+=v[r]*p.c[ch]; });
+    planes=[0,1,2].map(ch=>solve3(A,B[ch])); if(planes.some(q=>!q)) return null;
+    const res=p=>Math.max(...[0,1,2].map(ch=>Math.abs(planes[ch][0]*p.X/W+planes[ch][1]*p.Y/H+planes[ch][2]-p.c[ch])));
+    const lim=it<2?30:12; inl=P.filter(p=>res(p)<=lim);
+  }
+  if(inl.length<P.length*0.62) return null;
+  // 2. direzione della sfumatura (in pixel): autovettore principale dei gradienti dei tre canali
+  const g=planes.map(q=>[q[0]/W,q[1]/H]);
+  let mxx=0,mxy=0,myy=0; g.forEach(([a,b])=>{ mxx+=a*a; mxy+=a*b; myy+=b*b; });
+  const phi=0.5*Math.atan2(2*mxy,mxx-myy); let vx=Math.cos(phi), vy=Math.sin(phi);
+  if(vx+vy*1e-3<0){ vx=-vx; vy=-vy; }
+  const L=Math.abs(W*vx)+Math.abs(H*vy);
+  const range=Math.max(...g.map(([a,b])=>Math.abs((a*vx+b*vy)*L)));
+  if(range<10) return null;
+  // 3. colori lungo la linea della sfumatura: 2 nodi (t=0,1) oppure 3 (t=0,0.5,1)
+  const T=p=>((p.X-W/2)*vx+(p.Y-H/2)*vy)/L+0.5;
+  const fit=(nodes)=>{
+    const n=nodes.length, out=[[],[],[]];
+    const basis=t=>{ const w=new Array(n).fill(0); for(let k=0;k<n-1;k++){ if(t<=nodes[k+1]+1e-9||k===n-2){ const u=Math.max(0,Math.min(1,(t-nodes[k])/(nodes[k+1]-nodes[k]))); w[k]=1-u; w[k+1]=u; break; } } return w; };
+    const N=Array.from({length:n},()=>new Array(n).fill(0)), R=[0,1,2].map(()=>new Array(n).fill(0));
+    inl.forEach(p=>{ const w=basis(Math.max(0,Math.min(1,T(p)))); for(let a=0;a<n;a++){ for(let b=0;b<n;b++) N[a][b]+=w[a]*w[b]; for(let ch=0;ch<3;ch++) R[ch][a]+=w[a]*p.c[ch]; } });
+    for(let ch=0;ch<3;ch++){
+      // risolve N x = R[ch] (n<=3) con eliminazione
+      const M=N.map((r,i)=>r.concat([R[ch][i]]));
+      for(let i=0;i<n;i++){ let piv=i; for(let r=i+1;r<n;r++) if(Math.abs(M[r][i])>Math.abs(M[piv][i])) piv=r; [M[i],M[piv]]=[M[piv],M[i]]; if(Math.abs(M[i][i])<1e-9) return null; for(let r=0;r<n;r++) if(r!==i){ const f=M[r][i]/M[i][i]; for(let c=i;c<=n;c++) M[r][c]-=f*M[i][c]; } }
+      out[ch]=M.map((r,i)=>r[n]/r[i]);
+    }
+    const nodesC=nodes.map((_,k)=>[out[0][k],out[1][k],out[2][k]]);
+    let se=0; inl.forEach(p=>{ const w=basis(Math.max(0,Math.min(1,T(p)))); for(let ch=0;ch<3;ch++){ let v=0; for(let k=0;k<n;k++) v+=w[k]*nodesC[k][ch]; se+=(v-p.c[ch])*(v-p.c[ch]); } });
+    return {nodesC,rms:Math.sqrt(se/(inl.length*3)),basis};
+  };
+  const f2=fit([0,1]); if(!f2) return null;
+  const f3=inl.length>=60?fit([0,0.5,1]):null;
+  const use=(f3&&f2.rms>3.5&&f3.rms<0.65*f2.rms)?f3:f2, nodes=use===f3?[0,.5,1]:[0,1];
+  const cols=use.nodesC.map(c=>c.map(v=>Math.max(0,Math.min(255,v))));
+  if(cols.every(c=>c.every(v=>v>=246))) return null;
+  if(Math.max(...cols.slice(1).map(c=>Math.max(...c.map((v,i)=>Math.abs(v-cols[0][i])))))<8 && cols.length===2) return null;
+  const ang=((Math.round(Math.atan2(vx,-vy)*180/Math.PI)%360)+360)%360;
+  return {stops:cols.map(c=>({c:'#'+hex2(c[0])+hex2(c[1])+hex2(c[2]),a:100})), r:ang, rms:use.rms,
+    eval(X,Y){ const t=Math.max(0,Math.min(1,(((X-W/2)*vx+(Y-H/2)*vy)/L+0.5))), w=use.basis(t); return [0,1,2].map(ch=>{ let v=0; for(let k=0;k<w.length;k++) v+=w[k]*use.nodesC[k][ch]; return v; }); }};
+}
+/** Modello costante per uno sfondo pieno. */
+const solidBackground=rgb=>({stops:[{c:'#'+hex2(rgb[0])+hex2(rgb[1])+hex2(rgb[2]),a:100}],r:0,solid:true,eval:()=>rgb});
+/** Rende trasparente lo sfondo attorno a una figura ritagliata (`c`): i pixel uguali allo sfondo raggiungibili dal bordo, e le ombre
+    morbide (nere, semitrasparenti) che vi stanno sopra. Cosi' sopra un altro sfondo (o lo sfondo vero, se il rendering era
+    diverso) la figura non porta con se' un riquadro colorato. `at(i,j)` da' le coordinate dello sfondo per il pixel (i,j).
+    Si applica solo se la cornice del ritaglio e' quasi tutta sfondo: una foto a tutto campo non si tocca. */
+function cutBackground(c,model,at){
+  const w=c.width,h=c.height; if(w<8||h<8) return false;
+  const cx=c.getContext('2d',{willReadFrequently:true}), im=cx.getImageData(0,0,w,h), d=im.data;
+  const bgAt=(i,j)=>{ const [X,Y]=at(i,j); return model.eval(X,Y); };
+  const dist=(p,b)=>Math.max(Math.abs(d[p]-b[0]),Math.abs(d[p+1]-b[1]),Math.abs(d[p+2]-b[2]));
+  const TOL=11; let ring=0,okr=0;
+  const chk=(i,j)=>{ ring++; if(dist((j*w+i)*4,bgAt(i,j))<=TOL+6) okr++; };
+  for(let i=0;i<w;i+=2){ chk(i,0); chk(i,h-1); } for(let j=0;j<h;j+=2){ chk(0,j); chk(w-1,j); }
+  if(okr<ring*0.85) return false;
+  const kind=new Uint8Array(w*h);            // 0 = da vedere, 1 = sfondo, 2 = ombra, 3 = figura
+  const alpha=new Float32Array(w*h).fill(255);
+  const stack=[];
+  const classify=(i,j)=>{
+    const p=(j*w+i)*4, b=bgAt(i,j), dd=dist(p,b);
+    if(dd<=TOL){ return 1; }
+    // ombra nera semitrasparente: tutti i canali scendono in proporzione
+    const rs=[0,1,2].map(ch=>b[ch]>20?d[p+ch]/b[ch]:1), m=(rs[0]+rs[1]+rs[2])/3;
+    if(m<0.985&&m>0.5&&Math.max(...rs)-Math.min(...rs)<0.07&&Math.max(...rs)<1.02){ alpha[p/4]=Math.round((1-m)*255); return 2; }
+    return 3;
+  };
+  const push=(i,j)=>{ const q=j*w+i; if(kind[q]) return; const k=classify(i,j); kind[q]=k; if(k===1||k===2) stack.push(q); };
+  for(let i=0;i<w;i++){ push(i,0); push(i,h-1); } for(let j=0;j<h;j++){ push(0,j); push(w-1,j); }
+  while(stack.length){
+    const q=stack.pop(), i=q%w, j=(q/w)|0;
+    if(i>0) push(i-1,j); if(i<w-1) push(i+1,j); if(j>0) push(i,j-1); if(j<h-1) push(i,j+1);
+  }
+  for(let q=0;q<w*h;q++){
+    const p=q*4;
+    if(kind[q]===1) d[p+3]=0;
+    else if(kind[q]===2){ d[p]=d[p+1]=d[p+2]=0; d[p+3]=Math.round(alpha[q]); }
+    else if(kind[q]===3){
+      // bordo della figura vicino allo sfondo: sfumato, per non lasciare un alone
+      const i=q%w, j=(q/w)|0; let near=false;
+      for(let dj=-1;dj<=1&&!near;dj++) for(let di=-1;di<=1;di++){ const a=i+di,b=j+dj; if(a>=0&&b>=0&&a<w&&b<h&&kind[b*w+a]===1){ near=true; break; } }
+      if(near){ const dd=dist(p,bgAt(i,j)); if(dd<TOL+32) d[p+3]=Math.round(255*Math.max(0,(dd-TOL))/32); }
+    }
+  }
+  cx.putImageData(im,0,0); return true;
+}
+
+/* ===========================================================================
+   PDF di Chrome/Skia: sfumature con trasparenza (le «intensita'» dello sfondo di BlaBla). pdf.js non sa disegnare le sfumature
+   «a funzione» (ShadingType 1 con funzione PostScript) e le sostituisce con colori sbagliati; qui si leggono direttamente dal
+   file: il colore, la trasparenza e la direzione di ogni stop, per la prima pagina riempita da un motivo a pagina intera.
+   =========================================================================== */
+const RawBg={
+  async analyze(bytes){ try{ return await this._run(bytes); }catch(e){ console.warn('Sfondo dal file non letto',e); return null; } },
+  async _inflate(u8){
+    const r=await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+    return new Uint8Array(r);
+  },
+  /** Elenco degli oggetti del file: {id -> {dict, s0, s1}} (s0..s1 = byte del flusso, se c'e'). */
+  _objects(txt){
+    const objs=new Map(), re=/(?:^|[\r\n\s>\]])(\d+)\s+(\d+)\s+obj\b/g; let m;
+    while((m=re.exec(txt))){
+      const id=+m[1], start=m.index+m[0].length, end=txt.indexOf('endobj',start); if(end<0) break;
+      const si=txt.indexOf('stream',start); let dict, s0=-1, s1=-1;
+      if(si>=0&&si<end){
+        dict=txt.slice(start,si); s0=si+6; if(txt[s0]==='\r') s0++; if(txt[s0]==='\n') s0++;
+        s1=txt.indexOf('endstream',s0); if(s1<0) s1=end;
+        re.lastIndex=txt.indexOf('endobj',s1)+6;
+      } else { dict=txt.slice(start,end); re.lastIndex=end+6; }
+      objs.set(id,{dict:dict.trim(),s0,s1});
+    }
+    return objs;
+  },
+  _balanced(t,i){ // da t[i] ('<<' o '[') al corrispondente
+    const open=t.startsWith('<<',i)?'<<':'[', close=open==='<<'?'>>':']'; let depth=0, j=i;
+    while(j<t.length){ if(t.startsWith(open,j)){ depth++; j+=open.length; } else if(t.startsWith(close,j)){ depth--; j+=close.length; if(!depth) return t.slice(i,j); } else j++; }
+    return t.slice(i);
+  },
+  _get(dict,key){
+    const re=new RegExp('/'+key+'(?![A-Za-z0-9_.])\\s*'); const m=re.exec(dict); if(!m) return null;
+    const i=m.index+m[0].length;
+    if(dict.startsWith('<<',i)||dict[i]==='[') return this._balanced(dict,i);
+    const r=/^(\d+)\s+\d+\s+R/.exec(dict.slice(i,i+40)); if(r) return r[0];
+    const t=/^\/?[^\s/<>\[\]()]+/.exec(dict.slice(i,i+80)); return t?t[0]:null;
+  },
+  _ref(v){ const m=v&&/^(\d+)\s+\d+\s+R/.exec(v); return m?+m[1]:null; },
+  _nums(v){ return v?(v.match(/-?\d*\.?\d+(?:e-?\d+)?/gi)||[]).map(Number):[]; },
+  async _stream(ctx,id){
+    const o=ctx.objs.get(id); if(!o||o.s0<0) return null;
+    const bytes=ctx.bytes.subarray(o.s0,o.s1); let u=bytes;
+    if(/\/FlateDecode/.test(o.dict)){
+      // un eventuale a capo prima di "endstream" non fa parte dei dati
+      // un a capo prima di "endstream" non fa parte dei dati: si prova con /Length e poi togliendo 0, 1, 2 byte
+      const L=+(this._get(o.dict,'Length')||0), tries=[]; if(L>0&&L<=bytes.length) tries.push(L); tries.push(bytes.length,bytes.length-1,bytes.length-2);
+      u=null; for(const n of tries){ try{ u=await this._inflate(bytes.subarray(0,n)); break; }catch(e){ u=null; } }
+      if(!u) return null;
+    } else if(/\/Filter/.test(o.dict)) return null;
+    return new TextDecoder('latin1').decode(u);
+  },
+  /** Dizionario di un valore (inline o riferimento). */
+  _dict(ctx,v){ if(!v) return null; if(v.startsWith('<<')) return v; const id=this._ref(v); const o=id&&ctx.objs.get(id); return o?o.dict:null; },
+  _mat(v){ const n=this._nums(v); return n.length>=6?n.slice(0,6):[1,0,0,1,0,0]; },
+  _mul(a,b){ return [a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]]; },
+  /** Interprete PostScript minimo (funzioni di tipo 4). */
+  _ps(src,inputs){
+    const tok=src.replace(/%.*$/gm,'').match(/\{|\}|[^\s{}]+/g)||[];
+    let pos=0; const parse=()=>{ const out=[]; while(pos<tok.length){ const t=tok[pos++]; if(t==='{') out.push(parse()); else if(t==='}') return out; else out.push(t); } return out; };
+    pos=tok[0]==='{'?1:0; const prog=parse(); const st=inputs.slice();
+    const run=blk=>{
+      for(let k=0;k<blk.length;k++){
+        const t=blk[k];
+        if(Array.isArray(t)){ const nx=blk[k+1];
+          if(nx==='if'){ if(st.pop()) run(t); k++; }
+          else if(Array.isArray(nx)&&blk[k+2]==='ifelse'){ if(st.pop()) run(t); else run(nx); k+=2; }
+          continue; }
+        const n=Number(t); if(t!==''&&!isNaN(n)){ st.push(n); continue; }
+        let a,b;
+        switch(t){
+          case 'pop': st.pop(); break; case 'dup': a=st.pop(); st.push(a,a); break; case 'exch': b=st.pop(); a=st.pop(); st.push(b,a); break;
+          case 'add': b=st.pop(); a=st.pop(); st.push(a+b); break; case 'sub': b=st.pop(); a=st.pop(); st.push(a-b); break;
+          case 'mul': b=st.pop(); a=st.pop(); st.push(a*b); break; case 'div': b=st.pop(); a=st.pop(); st.push(b?a/b:0); break;
+          case 'neg': st.push(-st.pop()); break; case 'abs': st.push(Math.abs(st.pop())); break; case 'sqrt': st.push(Math.sqrt(st.pop())); break;
+          case 'floor': st.push(Math.floor(st.pop())); break; case 'ceiling': st.push(Math.ceil(st.pop())); break; case 'round': st.push(Math.round(st.pop())); break; case 'truncate': st.push(Math.trunc(st.pop())); break;
+          case 'lt': b=st.pop(); a=st.pop(); st.push(a<b); break; case 'gt': b=st.pop(); a=st.pop(); st.push(a>b); break;
+          case 'le': b=st.pop(); a=st.pop(); st.push(a<=b); break; case 'ge': b=st.pop(); a=st.pop(); st.push(a>=b); break;
+          case 'eq': b=st.pop(); a=st.pop(); st.push(a===b); break; case 'ne': b=st.pop(); a=st.pop(); st.push(a!==b); break;
+          case 'and': b=st.pop(); a=st.pop(); st.push(typeof a==='boolean'?(a&&b):(a&b)); break; case 'or': b=st.pop(); a=st.pop(); st.push(typeof a==='boolean'?(a||b):(a|b)); break;
+          case 'not': a=st.pop(); st.push(typeof a==='boolean'?!a:~a); break; case 'true': st.push(true); break; case 'false': st.push(false); break;
+          case 'copy': a=st.pop(); if(a>0) st.push(...st.slice(-a)); break; case 'index': a=st.pop(); st.push(st[st.length-1-a]); break;
+          case 'roll': { let j=st.pop(), n2=st.pop(); if(n2>0&&n2<=st.length){ j=((j%n2)+n2)%n2; if(j){ const seg=st.splice(st.length-n2,n2); st.push(...seg.slice(n2-j),...seg.slice(0,n2-j)); } } break; }
+          case 'cvr': case 'cvi': break; case 'idiv': b=st.pop(); a=st.pop(); st.push(b?Math.trunc(a/b):0); break; case 'mod': b=st.pop(); a=st.pop(); st.push(b?a%b:0); break;
+          default: break;
+        }
+      }
+    };
+    run(prog); return st.map(v=>typeof v==='boolean'?(v?1:0):v);
+  },
+  /** Valore di una funzione PDF (tipi 2, 3, 4) in t. */
+  async _fn(ctx,v,t,y){
+    const dict=this._dict(ctx,v); if(!dict) return null;
+    const type=+this._get(dict,'FunctionType');
+    if(type===2){ const c0=this._nums(this._get(dict,'C0')), c1=this._nums(this._get(dict,'C1')), N=+(this._get(dict,'N')||1); const c0b=c0.length?c0:[0], c1b=c1.length?c1:[1]; return c0b.map((a,i)=>a+Math.pow(t,N)*((c1b[i]??a)-a)); }
+    if(type===3){
+      const dom=this._nums(this._get(dict,'Domain')), bounds=this._nums(this._get(dict,'Bounds')), enc=this._nums(this._get(dict,'Encode'));
+      const fs=(this._get(dict,'Functions')||'').match(/\d+\s+\d+\s+R|<<[\s\S]*?>>/g)||[];
+      const d0=dom[0]??0, d1=dom[1]??1; const edges=[d0,...bounds,d1]; let k=0; while(k<fs.length-1&&t>=edges[k+1]) k++;
+      const lo=edges[k], hi=edges[k+1], e0=enc[2*k]??0, e1=enc[2*k+1]??1, u=hi>lo?e0+(t-lo)/(hi-lo)*(e1-e0):e0;
+      return this._fn(ctx,fs[k],u);
+    }
+    if(type===4){
+      const id=this._ref(v); const txt=id?await this._stream(ctx,id):null; if(!txt) return null;
+      const dom=this._nums(this._get(dict,'Domain')), ins=dom.length>=4?[dom[0]+t*(dom[1]-dom[0]),Math.max(dom[2],Math.min(dom[3],y||0))]:[dom[0]+t*((dom[1]??1)-dom[0])];
+      const out=this._ps(txt,ins), rng=this._nums(this._get(dict,'Range')); return rng.length>=2?out.slice(-rng.length/2):out;
+    }
+    return null;
+  },
+  /** Gradiente di un'ombreggiatura (ShadingType 1 o 2) → {t(f)→colore o grigio, axis:[x,y]} nello spazio del modello `M`. */
+  async _shading(ctx,v,M){
+    const d=this._dict(ctx,v); if(!d) return null;
+    const type=+this._get(d,'ShadingType'), fn=this._get(d,'Function');
+    if(!fn) return null;
+    const lin=(vx,vy)=>[vx*M[0]+vy*M[2],vx*M[1]+vy*M[3]];
+    if(type===2){ const co=this._nums(this._get(d,'Coords')); if(co.length<4) return null; return {axis:lin(co[2]-co[0],co[3]-co[1]),at:t=>this._fn(ctx,fn,t)}; }
+    if(type===1){ const dom=this._nums(this._get(d,'Domain')); const mm=this._nums(this._get(d,'Matrix')); const m=mm.length>=6?mm:[1,0,0,1,0,0]; const ax=lin(m[0],m[1]); const len=Math.hypot(...ax)||1;
+      return {axis:ax,at:t=>this._fn(ctx,fn,t,0),dom}; }
+    return null;
+  },
+  async _run(bytes){
+    if(bytes.length>60e6) return null;
+    const txt=new TextDecoder('latin1').decode(bytes);
+    if(!/\/Pattern/.test(txt)||!/\/ShadingType/.test(txt)||/\/ObjStm/.test(txt)) return null;
+    const objs=this._objects(txt), ctx={objs,bytes,txt};
+    const rootM=/\/Root\s+(\d+)\s+\d+\s+R/.exec(txt.slice(Math.max(0,txt.lastIndexOf('trailer'))))||/\/Root\s+(\d+)\s+\d+\s+R/.exec(txt);
+    if(!rootM) return null;
+    const pages=[]; const walk=id=>{ const o=objs.get(id); if(!o) return; const t=this._get(o.dict,'Type');
+      if(t==='/Pages'||t==='Pages'){ (this._get(o.dict,'Kids')||'').replace(/(\d+)\s+\d+\s+R/g,(m,k)=>{ walk(+k); return m; }); } else pages.push(id); };
+    const cat=objs.get(+rootM[1]); if(!cat) return null;
+    walk(this._ref(this._get(cat.dict,'Pages')));
+    const out=[];
+    for(const pid of pages){
+      let r=null;
+      try{ r=await this._page(ctx,pid); }catch(e){ r=null; }
+      out.push(r);
+    }
+    return out.some(Boolean)?out:null;
+  },
+  async _page(ctx,pid){
+    const po=ctx.objs.get(pid); const res=this._dict(ctx,this._get(po.dict,'Resources')); if(!res) return null;
+    const mb=this._nums(this._get(po.dict,'MediaBox')); const pw=(mb[2]-mb[0])||595, ph=(mb[3]-mb[1])||842;
+    const cv=this._get(po.dict,'Contents'); const ids=(cv||'').match(/\d+(?=\s+\d+\s+R)/g)||[];
+    let content=''; for(const id of ids){ const t=await this._stream(ctx,+id); if(t) content+=t+'\n'; }
+    if(!content) return null;
+    const patDict=this._dict(ctx,this._get(res,'Pattern')); if(!patDict) return null;
+    const re=/\/([A-Za-z0-9_.\-]+)\s+scn/g; let m, n=0;
+    while((m=re.exec(content))&&n++<6){
+      const pv=this._get(patDict,m[1].replace(/[.\-]/g,'\\$&')); if(!pv) continue;
+      const r=await this._pattern(ctx,this._ref(pv),[1,0,0,1,0,0],pw,ph,0); if(r) return r;
+    }
+    return null;
+  },
+  /** Un motivo → {stops:[{c,a}], r} se e' una sfumatura che copre la pagina. */
+  async _pattern(ctx,id,outer,pw,ph,depth){
+    if(!id||depth>3) return null; const o=ctx.objs.get(id); if(!o) return null;
+    const pt=+this._get(o.dict,'PatternType');
+    const M=this._mul(this._mat(this._get(o.dict,'Matrix')),outer);
+    if(pt===2){
+      const sh=await this._shading(ctx,this._get(o.dict,'Shading'),M); if(!sh) return null;
+      return this._compose(sh,null,M);
+    }
+    if(pt===1){
+      const bb=this._nums(this._get(o.dict,'BBox')); if(bb.length<4||(bb[2]-bb[0])<0.9*pw||(bb[3]-bb[1])<0.9*ph) return null;
+      const body=await this._stream(ctx,id); if(!body) return null;
+      const res=this._dict(ctx,this._get(o.dict,'Resources')); if(!res) return null;
+      const sm=/\/([A-Za-z0-9_.\-]+)\s+scn/.exec(body); if(!sm) return null;
+      const pats=this._dict(ctx,this._get(res,'Pattern')); const pv=pats&&this._get(pats,sm[1]); if(!pv) return null;
+      const pid=this._ref(pv), po=ctx.objs.get(pid); if(!po) return null;
+      const inner=this._mul(this._mat(this._get(po.dict,'Matrix')),M);
+      const sh=await this._shading(ctx,this._get(po.dict,'Shading'),inner); if(!sh) return null;
+      // trasparenza: ExtGState con maschera di luminosita' = sfumatura di grigi
+      let alpha=null; const gm=/\/([A-Za-z0-9_.\-]+)\s+gs/.exec(body);
+      if(gm){
+        const egs=this._dict(ctx,this._get(res,'ExtGState')), ev=egs&&this._get(egs,gm[1]), ed=ev&&this._dict(ctx,ev);
+        const smv=ed&&this._get(ed,'SMask'); const smd=smv&&this._dict(ctx,smv);
+        const gref=smd&&this._ref(this._get(smd,'G'));
+        if(gref){
+          const go=ctx.objs.get(gref), gres=go&&this._dict(ctx,this._get(go.dict,'Resources')), gbody=await this._stream(ctx,gref);
+          const gm2=gbody&&/\/([A-Za-z0-9_.\-]+)\s+scn/.exec(gbody), gpats=gres&&this._dict(ctx,this._get(gres,'Pattern'));
+          const gpv=gm2&&gpats&&this._get(gpats,gm2[1]), gpid=gpv&&this._ref(gpv), gpo=gpid&&ctx.objs.get(gpid);
+          if(gpo){ const gM=this._mul(this._mat(this._get(gpo.dict,'Matrix')),this._mat(this._get(go.dict,'Matrix'))); alpha=await this._shading(ctx,this._get(gpo.dict,'Shading'),gM); }
+        }
+      }
+      return this._compose(sh,alpha,inner);
+    }
+    return null;
+  },
+  async _compose(sh,alpha,M){
+    const ts=[0,0.5,1], cols=[];
+    for(const t of ts){
+      const c=await sh.at(t); if(!c||c.length<1) return null;
+      const rgb=c.length>=3?c.slice(0,3):[c[0],c[0],c[0]];
+      let a=1; if(alpha){ const av=await alpha.at(t); if(av&&av.length) a=Math.max(0,Math.min(1,av[0])); }
+      cols.push({rgb:rgb.map(v=>Math.max(0,Math.min(1,v))),a});
+    }
+    const lerpErr=(k)=>Math.max(...[0,1,2].map(i=>Math.abs((cols[0].rgb[i]+cols[2].rgb[i])/2-cols[1].rgb[i])),Math.abs((cols[0].a+cols[2].a)/2-cols[1].a));
+    const three=lerpErr()>0.02;
+    const pick=three?cols:[cols[0],cols[2]];
+    const stops=pick.map(c=>({c:'#'+c.rgb.map(v=>hex2(v*255)).join(''),a:Math.round(c.a*100)}));
+    // direzione: vettore dell'asse nello spazio pagina (y verso l'alto) → angolo CSS (0° = verso l'alto, orario)
+    const vx=sh.axis[0], vy=-sh.axis[1];
+    if(!isFinite(vx)||!isFinite(vy)||(!vx&&!vy)) return null;
+    const ang=((Math.round(Math.atan2(vx,-vy)*180/Math.PI)%360)+360)%360;
+    if(pick.every(c=>c.rgb.every((v,i)=>Math.abs(v-pick[0].rgb[i])<0.02)&&Math.abs(c.a-pick[0].a)<0.02)) return {stops:[stops[0]],r:0,solid:true};
+    return {stops,r:ang};
+  }
+};
+function isSlide(W,H,mode){ const r=W/H; return mode!=='raster' && r>=1.55 && r<=2.4; }
 const Analyze={
   /** Costruisce il modello della pagina (blocchi in ordine di lettura). */
   buildModel(ctx){
@@ -1307,6 +1722,9 @@ const Analyze={
     }
     const medSize=U.med(items.map(i=>i.size))||10;
     const model={W,H,mode:ctx.mode,blocks:[],medSize,stats:{tables:0,figures:0,paras:0}};
+    // diapositiva (pagina larga 16:9 da Canva/PowerPoint/Keynote…): niente colonne né tabelle "dedotte", ogni blocco
+    // resta dov'era e si posiziona alle coordinate originali (vedi Layout.renderSlide)
+    model.slide=isSlide(W,H,ctx.mode);
     // 1. tabelle a griglia: assegna gli item alle celle
     const tables=[]; const inTable=new Set();
     rawTables.forEach(t=>{
@@ -1331,7 +1749,7 @@ const Analyze={
     const free=items.filter(it=>!inTable.has(it));
     let lineSegs=groupLines(free).map(lineSegments);
     // 3. tabelle senza bordi
-    const st=streamTables(lineSegs,medSize);
+    const st=model.slide?{tables:[],used:new Set()}:streamTables(lineSegs,medSize);
     const streamT=st.tables;
     lineSegs=lineSegs.map(l=>l.filter(s=>!st.used.has(s))).filter(l=>l.length);
     // 4. intestazioni/etichette esterne
@@ -1348,7 +1766,7 @@ const Analyze={
     (figures||[]).forEach(f=>{ f.type='figure'; els.push({type:'figure',block:f,x0:f.x0,y0:f.y0,x1:f.x1,y1:f.y1}); });
     const ordered=[]; const b0=textBounds(els)||{x0:0,y0:0,x1:W,y1:H};
     xyOrder(els,b0,medSize,ordered);
-    model.blocks=buildParas(ordered);
+    model.blocks=buildParas(ordered,model.slide);
     allTables.forEach(t=>t.cells.forEach(c=>{ c.content=cellContent(c); }));
     snapSizes(model.blocks,allTables,ctx.mode==='raster');
     model.stats.tables=allTables.length; model.stats.figures=(figures||[]).length;
@@ -1392,7 +1810,7 @@ const Analyze={
       if(m) return m;
     }
     const fullImg=vs.images.find(r=>(r.x1-r.x0)*(r.y1-r.y0)>=0.8*pageArea);
-    let canvas=null, scale=0;
+    let canvas=null, scale=0, bgModel=null;
     const needRender=!!fullImg || vs.images.length>0 || vs.complex>0;
     if(needRender){
       scale=U.clamp(2400/Math.max(W,H),1,3);
@@ -1438,18 +1856,31 @@ const Analyze={
       items.forEach(it=>{ it.overlay=ringInk(it)>0.55; });
       items.forEach(it=>erase(it,1));
       tables.forEach(t=>erase(t,2));
-      h.forEach(l=>erase({x0:l.s0,x1:l.s1,y0:l.a-l.t/2,y1:l.a+l.t/2},1.5));
-      v.forEach(l=>erase({x0:l.a-l.t/2,x1:l.a+l.t/2,y0:l.s0,y1:l.s1},1.5));
+      // in una diapositiva le linee fuori dalle tabelle sono frecce/connettori/decorazioni: restano parte delle figure
+      if(!isSlide(W,H,'vector')){
+        h.forEach(l=>erase({x0:l.s0,x1:l.s1,y0:l.a-l.t/2,y1:l.a+l.t/2},1.5));
+        v.forEach(l=>erase({x0:l.a-l.t/2,x1:l.a+l.t/2,y0:l.s0,y1:l.s1},1.5));
+      }
       const imgRects=Figures.trimCovered(vs.images.filter(r=>(r.x1-r.x0)*(r.y1-r.y0)<0.8*pageArea));
       const covered=(a,b)=>{ const ox=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0), oy=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0); return ox>0&&oy>0&&ox*oy>=0.5*(a.x1-a.x0)*(a.y1-a.y0); };
       let cand=Figures.find(g,scale).filter(r=>(r.x1-r.x0)>=10&&(r.y1-r.y0)>=10&&(r.x1-r.x0)*(r.y1-r.y0)<0.7*pageArea);
       cand=cand.filter(r=>!imgRects.some(im=>covered(r,im)) && !tables.some(t=>covered(r,t)));
       const resid=Figures.merge(cand,Math.max(10,medSizeEst*1.2)).filter(r=>!imgRects.some(im=>covered(r,im)) && !tables.some(t=>covered(r,t)));
       const emb=imgRects.filter(r=>!tables.some(t=>covered(r,t)));
+      const pageBg=pageBackground(canvas,vs.fills,W,H), maskColor=pageBg?'rgb('+pageBg.join(',')+')':'#fff';
+      // sfondo sfumato: modello dai pixel del disegno (serve a ritagliare le figure senza il loro riquadro di sfondo)
+      if(!pageBg||isSlide(W,H,'vector')){ try{ bgModel=fitBackground(canvas); }catch(e){ bgModel=null; } }
       emb.concat(resid).forEach((r,idx)=>{
         const isEmb=idx<emb.length;
-        const mask=isEmb?null:items.filter(it=>!it.overlay&&(it.x0+it.x1)/2>r.x0-1&&(it.x0+it.x1)/2<r.x1+1&&(it.y0+it.y1)/2>r.y0-1&&(it.y0+it.y1)/2<r.y1+1);
-        const c=cropCanvas(canvas,{x0:r.x0-1,y0:r.y0-1,x1:r.x1+1,y1:r.y1+1},scale,1600,mask);
+        // il testo che tocca il ritaglio (anche solo in parte: l'ultima lettera accanto a una freccia) va cancellato dal
+        // ritaglio, perché resta testo vero nel flusso: altrimenti compare due volte
+        const mask=isEmb?null:items.filter(it=>!it.overlay&&it.x1>r.x0-1&&it.x0<r.x1+1&&it.y1>r.y0-1&&it.y0<r.y1+1);
+        const c=cropCanvas(canvas,{x0:r.x0-1,y0:r.y0-1,x1:r.x1+1,y1:r.y1+1},scale,1600,mask,maskColor);
+        if(c && bgModel){
+          // il ritaglio ha un riquadro del colore dello sfondo sfumato: lo si rende trasparente (ritaglio sulle coordinate della pagina)
+          const ox=r.x0-1, oy=r.y0-1, kx=(r.x1-r.x0+2)/c.width, ky=(r.y1-r.y0+2)/c.height;
+          try{ cutBackground(c,bgModel,(i,j)=>[(ox+(i+.5)*kx)*scale,(oy+(j+.5)*ky)*scale]); }catch(e){}
+        } else if(c && !isEmb && pageBg && isSlide(W,H,'vector')) keyOut(c,pageBg);
         if(c) figures.push({x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,dataUrl:c.toDataURL('image/png'),emb:isEmb});
       });
     }
@@ -1467,6 +1898,11 @@ const Analyze={
     const model=this.buildModel({W,H,items:flowItems,tables,figures,fills:vs.fills,mode:'vector',scale,canvas});
     model.fullPageImage=!!fullImg;
     model.textChars=items.reduce((n,i)=>n+i.s.length,0);
+    model.bg=pageBackground(canvas,vs.fills,W,H);
+    // sfondo sfumato: quello letto dal file (esatto) se c'e', altrimenti quello dedotto dal disegno
+    const raw=opt&&opt.rawBg;
+    if(raw&&raw.stops&&raw.stops.length) model.bgGrad=raw.solid?{m:'solid',s:raw.stops.slice(0,1),r:0}:{m:'grad',s:raw.stops,r:raw.r};
+    else if(bgModel&&!bgModel.solid) model.bgGrad={m:'grad',s:bgModel.stops,r:bgModel.r};
     return model;
   },
 
@@ -1506,7 +1942,7 @@ const Analyze={
       testo e figure. Coordinate in punti relative al canvas. */
   async _rasterCore(canvas,scale,glyphPx,ocr,opt){
     const W=canvas.width/scale, H=canvas.height/scale;
-    const g=Raster.gray(canvas), {w,h,gray,thr}=g;
+    const g=Raster.gray(canvas); Raster.flatten(g); const {w,h,gray,thr}=g;
     const rl=Raster.rulings(g,scale);
     const tables=Geo.tables(rl.h,rl.v,{minLen:26,tolSnap:8,tolConn:10,adaptive:true,tolMax:12});
     // cancella le righe dal livello di grigio (le celle si leggono meglio senza bordi)
@@ -1713,6 +2149,12 @@ const Layout={
     const [pw,ph]=pageMm;
     const W=Math.max(...models.map(m=>m.W)), H=Math.max(...models.map(m=>m.H));
     const K0=Math.min(pw*MM2PX/W,ph*MM2PX/H);
+    // documento di diapositive: la diapositiva occupa tutto il foglio (centrata), coordinate originali scalate di K0
+    if(models.length && models.every(m=>m.slide)){
+      return {K:K0,mm:{left:6,right:6,top:6,bottom:8},minX0:0,minY0:0,maxX1:W,maxY1:H,bodySize:U.med(models.map(m=>m.bodySize).filter(Boolean))||10,
+        contentWpx:pw*MM2PX,contentHpx:ph*MM2PX,pageMm:[pw,ph],factor:K0/PT2PX,
+        slide:{ox:Math.max(0,(pw*MM2PX-W*K0)/2),oy:Math.max(0,(ph*MM2PX-H*K0)/2)}};
+    }
     const minX0=Math.min(...models.map(m=>m.bbox.x0)), maxX1=Math.max(...models.map(m=>m.bbox.x1));
     const minY0=Math.min(...models.map(m=>m.bbox.y0)), maxY1=Math.max(...models.map(m=>m.bbox.y1));
     const toMm=pt=>pt*K0/MM2PX;
@@ -1726,9 +2168,87 @@ const Layout={
     return {K,mm,minX0,minY0,maxX1,maxY1,bodySize:U.med(bodies)||10,
       contentWpx:cwPx,contentHpx:chPx,pageMm:[pw,ph],factor:K/PT2PX};
   },
+  /** Sfondo di ogni pagina: {m:'solid'|'grad', s:[{c:'#rrggbb',a:0..100}], r:angolo} o null. La sfumatura vale per ogni pagina; il colore
+      pieno solo per le diapositive, dove fa parte del disegno. */
+  pageBgs(models){
+    return models.map(m=>{
+      if(m.bgGrad) return m.bgGrad;
+      if(!m.slide||!m.bg) return null;
+      return {m:'solid',s:[{c:'#'+m.bg.map(v=>hex2(v)).join(''),a:100}],r:0};
+    });
+  },
   pt(size,L){ return U.clamp(Math.round(size*L.K*0.75*2)/2,5,72); },
   px(v){ return (Math.round(v*10)/10)+'px'; },
+  /** Diapositiva: ogni blocco in posizione assoluta alle coordinate originali (rispetto al foglio). Lo sfondo pieno della
+      diapositiva non è un elemento del testo ma lo sfondo della pagina (vedi Layout.pageBgs). Le figure vanno prima del testo: lo sfondo decorativo sta sotto. */
+  renderSlide(model,L){
+    const K=L.K, S=L.slide, X=x=>this.px(S.ox+x*K), Y=y=>this.px(S.oy+y*K), tag='data-bb-src="pdf"';
+    let html='<p><br></p>';
+    model.blocks.filter(b=>b.type==='figure').forEach(f=>{
+      html+='<img data-bb-extract="image" src="'+f.dataUrl+'" alt="'+this.esc(f.alt||'Figura')+'" style="position:absolute;left:'+X(f.x0)+';top:'+Y(f.y0)+';width:'+this.px((f.x1-f.x0)*K)+';height:'+this.px((f.y1-f.y0)*K)+';margin:0;float:none">';
+    });
+    model.blocks.forEach(b=>{
+      if(b.type==='table'){
+        const t=this.table(b,L,b.y0,model,'').replace(/margin:[^;]*;/,'position:absolute;left:'+X(b.x0)+';top:'+Y(b.y0)+';margin:0;');
+        html+=t;
+      } else if(b.type==='para') html+=this.slidePara(b,L,model);
+    });
+    return html;
+  },
+  slidePara(p,L,model){
+    const K=L.K, S=L.slide, pt=this.pt(p.size,L);
+    const pitch=p.pitch||p.size*1.22, lh=U.clamp(pitch/p.size,1.0,2.4);
+    const top=p.base0-(pitch/2+0.3*p.size);
+    const col=p.col||{x0:p.x0,x1:p.x1};
+    const leftEdge=p.align==='left'?p.bodyX0:col.x0;
+    const slack=0.15*(col.x1-col.x0)+1.2*p.size;
+    // centrato/a destra: la scatola è quella del testo stesso (la "colonna" può essere molto più larga e spostare il testo)
+    let x0=leftEdge, x1=col.x1+slack;
+    if(p.align==='center'){ x0=p.x0-slack/2; x1=p.x1+slack/2; }
+    else if(p.align==='right'){ x0=p.x0-slack; x1=p.x1; }
+    x1=Math.min(x1,Math.max(p.x1,model.W-2));          // mai oltre il bordo della diapositiva
+    const ratio=p.size/(model.bodySize||L.bodySize);
+    let tg='p';
+    if(p.nLines<=3 && p.chars<=140){ if(ratio>=1.7) tg='h1'; else if(ratio>=1.4) tg='h2'; else if(ratio>=1.18) tg='h3'; }
+    const indent=p.align==='left'&&p.nLines>1&&p.firstX0-p.bodyX0>0.7*p.size?(p.firstX0-p.bodyX0)*K:0;
+    let st='position:absolute;left:'+this.px(S.ox+x0*K)+';top:'+this.px(S.oy+top*K)+';width:'+this.px((x1-x0)*K)+';margin:0;font-size:'+pt+'pt;line-height:'+(Math.round(lh*100)/100);
+    if(p.align!=='left') st+=';text-align:'+p.align;
+    if(indent>1) st+=';text-indent:'+this.px(indent);
+    st+=';font-weight:'+(p.bold?'bold':'normal');
+    if(p.nLines===1) st+=';white-space:nowrap';
+    // il font sostitutivo ha larghezze diverse dall'originale: se il testo risulta più largo (somma delle righe) lo si
+    // rimpicciolisce un po', perché non esca dal suo spazio (né dalla pagina) e non si sovrapponga a ciò che gli sta accanto
+    const w=this.measure(p,pt), orig=(p.sumW||(p.x1-p.x0))*K;
+    if(w>orig*1.03 && orig>0){ const f=Math.max(0.7,orig/w*0.99); st=st.replace('font-size:'+pt+'pt','font-size:'+(Math.floor(pt*f*2)/2)+'pt'); }
+    return '<'+tg+' data-bb-src="pdf" style="'+st+'">'+this.inner(p,col,L)+'</'+tg+'>';
+  },
+  /** Larghezza in px del testo di una riga con il suo font (se è tra quelli già caricati), o 0 se non misurabile. */
+  measure(p,pt){
+    const m=/font-family:'([^']+)'/.exec(p.html||''); if(!m||p.parts) return 0;
+    const el=document.createElement('span'); el.innerHTML=p.html; const txt=el.textContent; if(!txt) return 0;
+    const cx=(this._cv||(this._cv=document.createElement('canvas'))).getContext('2d');
+    cx.font=(p.bold?'bold ':'')+(pt*PT2PX)+"px '"+m[1]+"'";
+    return cx.measureText(txt).width;
+  },
+  /** Carica i font usati dal documento prima di misurarli (altrimenti il canvas userebbe quello di ripiego). */
+  async loadFonts(models){
+    const fams=new Set(); models.forEach(md=>md.blocks.forEach(b=>{ if(b.type==='para'){ const m=/font-family:'([^']+)'/.exec(b.html||''); if(m) fams.add(m[1]); } }));
+    if(!document.fonts||!document.fonts.load) return;
+    await Promise.all([...fams].map(f=>document.fonts.load("16px '"+f+"'").catch(()=>0)));
+    await Promise.all([...fams].map(f=>document.fonts.load("bold 16px '"+f+"'").catch(()=>0)));
+  },
+  /** Contenuto di un paragrafo (con le parti separate da spazi larghi, se ce ne sono). */
+  inner(p,col,L){
+    if(!p.parts) return p.html;
+    const K=L.K, parts=p.parts.slice(), last=parts[parts.length-1];
+    let fl='';
+    if(parts.length>=2 && last.x1>=col.x1-1.5*p.size && last.x0-parts[parts.length-2].x1>3*p.size){ fl='<span style="float:right">'+last.html+'</span>'; parts.pop(); }
+    let out=fl+parts[0].html;
+    for(let k=1;k<parts.length;k++) out+='<span style="display:inline-block;margin-left:'+this.px(Math.max(0,(parts[k].x0-parts[k-1].x1)*K))+'">'+parts[k].html+'</span>';
+    return out;
+  },
   render(model,L){
+    if(L.slide) return this.renderSlide(model,L);
     // figure accanto al testo (icona a sinistra di un titolo, logo a destra di
     // un indirizzo…): si affiancano con float invece di impilarsi
     const blocks=model.blocks.slice();
@@ -1781,14 +2301,7 @@ const Layout={
     const ratio=p.size/(bodySize||L.bodySize);
     let tag='p';
     if(p.nLines<=3 && p.chars<=140){ if(ratio>=1.7) tag='h1'; else if(ratio>=1.4) tag='h2'; else if(ratio>=1.18) tag='h3'; }
-    let inner=p.html;
-    if(p.parts){
-      const parts=p.parts.slice(), last=parts[parts.length-1];
-      let fl='';
-      if(parts.length>=2 && last.x1>=col.x1-1.5*p.size && last.x0-parts[parts.length-2].x1>3*p.size){ fl='<span style="float:right">'+last.html+'</span>'; parts.pop(); }
-      inner=fl+parts[0].html;
-      for(let k=1;k<parts.length;k++) inner+='<span style="display:inline-block;margin-left:'+this.px(Math.max(0,(parts[k].x0-parts[k-1].x1)*K))+'">'+parts[k].html+'</span>';
-    }
+    const inner=this.inner(p,col,L);
     let st='margin:'+this.px(mt)+' '+this.px(mr)+' 0 '+this.px(ml)+';font-size:'+pt+'pt;line-height:'+(Math.round(lh*100)/100);
     if(p.align!=='left') st+=';text-align:'+p.align;
     if(indent>1) st+=';text-indent:'+this.px(indent);
@@ -1902,5 +2415,5 @@ const OcrPool={
   }
 };
 
-root.PdfEngine={Analyze,Layout,OcrPool,Raster,Geo,Vector,Score,U,keepWord,transformCanvas,textSanity,PT2MM,MM2PX};
+root.PdfEngine={Analyze,Layout,OcrPool,Raster,Geo,Vector,Score,RawBg,fitBackground,cutBackground,U,keepWord,transformCanvas,textSanity,PT2MM,MM2PX};
 })(typeof window!=='undefined'?window:globalThis);

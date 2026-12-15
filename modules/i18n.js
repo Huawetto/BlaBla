@@ -15,7 +15,7 @@ const SKIP='.bb-page-content,.bb-thumb-mini,script,style,.bb-no-i18n,#bb-doc-tit
 // parole italiane con più significati: la traduzione dipende da dove compaiono
 function ctx(t,el){
   if(!el) return undefined;
-  if(t==='Annulla') return el.id==='bb-modal-cancel'?'Cancel':'Undo';
+  if(t==='Annulla') return (el.id==='bb-modal-cancel'||el.id==='bb-ph-cancel'||el.id==='bb-rp-cancel')?'Cancel':'Undo';
   if(t==='Righe') return el.closest&&el.closest('.bb-stat')?'Lines':'Rows';
   return undefined;
 }

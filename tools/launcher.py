@@ -553,7 +553,27 @@ def _open_native_window(url):
         return False
 
 
+def _unblock_own_files():
+    """Windows: uno zip scaricato da internet (es. dalla release di GitHub) marca ogni file estratto con il
+    «Mark of the Web» (Zone.Identifier). .NET rifiuta di caricare le DLL cosi' marcate (Python.Runtime.dll di
+    pythonnet): la finestra nativa non parte e l'app ripiegava sul browser («PDF a immagini — solo browser»).
+    Equivale a «Proprieta' → Sblocca» e riguarda solo i file di BlaBla stesso, cioe' la cartella dell'exe."""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    try:
+        root = os.path.dirname(os.path.abspath(sys.executable))
+        for folder, _dirs, files in os.walk(root):
+            for name in files:
+                try:
+                    os.remove(os.path.join(folder, name) + ":Zone.Identifier")
+                except OSError:
+                    pass  # il file non era bloccato (o non si puo' modificare): niente da fare
+    except OSError:
+        pass
+
+
 def main():
+    _unblock_own_files()
     user = user_data_dir()
     _QuietHandler.app_root = app_dir()
     _QuietHandler.user_root = user

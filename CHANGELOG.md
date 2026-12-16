@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 — 2026-12-16
+**Correzione dell'app scaricata da GitHub**: lo zip scaricato da internet segna ogni file come «proveniente da internet» e Windows bloccava
+la DLL di pythonnet, quindi la finestra nativa non partiva e BlaBla si apriva nel browser (con «PDF a immagini — Solo browser» in «Salva come»).
+Ora all'avvio l'exe toglie il blocco ai propri file (come «Proprietà → Sblocca»): si apre sempre la finestra nativa.
+
 ## 1.3.0 — 2026-12-15
 **Impagina foto** (Inserisci → Foto): nuovo sotto-strumento per organizzare le foto in pagine, poi salvabili in PDF.
 - Foto da file (anche molte insieme, o trascinate) oppure dalle immagini gia' nel documento (anche gli spartiti importati).

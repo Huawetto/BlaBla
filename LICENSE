@@ -1,0 +1,40 @@
+Licenza d'uso di BlaBla
+Copyright (c) 2026 Huawetto. Tutti i diritti riservati.
+
+Questa non è una licenza open source: il codice sorgente di BlaBla non è pubblicato né distribuito.
+Quanto segue riguarda solo il programma compilato (l'eseguibile/pacchetto portatile) distribuito
+tramite le Release ufficiali del repository.
+
+1. CONCESSIONE D'USO
+   È concesso il diritto, gratuito e non esclusivo, di scaricare, installare e usare il programma
+   compilato per qualunque scopo, incluso l'uso commerciale, a condizione di rispettare i termini
+   seguenti.
+
+2. LIMITI
+   Non è consentito:
+   a) decompilare, disassemblare, applicare ingegneria inversa o tentare in altro modo di risalire
+      al codice sorgente del programma, salvo nei casi in cui ciò sia espressamente permesso da una
+      norma di legge inderogabile, nei limiti da essa previsti;
+   b) ridistribuire il programma (modificato o meno) o renderlo disponibile al download da fonti
+      diverse dal repository ufficiale, senza permesso scritto del titolare;
+   c) rimuovere o alterare avvisi di copyright, di licenza o altre note proprietarie presenti nel
+      programma o nei file che lo accompagnano;
+   d) concedere sublicenze sul programma o presentarsi come autore del programma stesso.
+
+3. NESSUNA GARANZIA
+   IL PROGRAMMA È FORNITO "COSÌ COM'È", SENZA GARANZIA DI ALCUN TIPO, ESPRESSA O IMPLICITA, INCLUSE
+   MA NON SOLO LE GARANZIE DI COMMERCIABILITÀ, IDONEITÀ A UNO SCOPO PARTICOLARE E NON VIOLAZIONE DI
+   DIRITTI DI TERZI. IN NESSUN CASO IL TITOLARE SARÀ RESPONSABILE PER QUALSIASI RICHIESTA, DANNO O
+   ALTRA RESPONSABILITÀ DERIVANTE DALL'USO O DALL'IMPOSSIBILITÀ DI USARE IL PROGRAMMA.
+
+4. DECADENZA
+   Questa licenza decade automaticamente, senza bisogno di avviso, in caso di violazione di uno dei
+   punti precedenti.
+
+5. COMPONENTI DI TERZE PARTI
+   Le librerie di terze parti incluse nel programma (vendor/, FontCreator/opentype.min.js) e i font
+   inclusi restano soggetti alle rispettive licenze originali, elencate in THIRD_PARTY_NOTICES.md
+   insieme ai relativi avvisi di copyright, da conservare in ogni copia distribuita.
+
+Nota: questo è un testo generico, non una consulenza legale. Per usi con interessi commerciali
+rilevanti è consigliabile farlo rivedere da un legale.
